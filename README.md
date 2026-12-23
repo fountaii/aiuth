@@ -1,7 +1,9 @@
 # aiuth
 
-[![CI](https://github.com/fountaii/aiuth/actions/workflows/ci.yml/badge.svg)](https://github.com/fountaii/aiuth/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-c6f27a)](LICENSE)
+<p align="center">
+  <a href="https://github.com/fountaii/aiuth/actions/workflows/ci.yml"><img src="https://github.com/fountaii/aiuth/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-c6f27a" alt="License: MIT"></a>
+</p>
 
 **Sign in with Claude, Codex and [30 other AIs](#providers)**, the way you sign in with Google. Your app learns who the person is and gets an OpenAI-compatible API that runs on their own AI account, in a Docker container of their own.
 
