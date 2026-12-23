@@ -6,6 +6,7 @@ import Footer from "@/components/footer";
 import { GitHubLink } from "@/components/github-link";
 import { ProviderWall } from "@/components/provider-wall";
 import { FAQ, HOME } from "@/lib/home";
+import { CUSTOM_PLAN, LEGAL } from "@/lib/legal";
 import { LICENSE_URL, ORGANIZATION, SITE_URL, faqData, pageHead } from "@/lib/site";
 import { type Stage, createSwarm, shapes } from "@/lib/swarm";
 
@@ -242,6 +243,15 @@ function Landing() {
             </li>
           ))}
         </ul>
+        <div className="plan-custom">
+          <div>
+            <h3>{CUSTOM_PLAN.name}</h3>
+            <p>{CUSTOM_PLAN.summary}</p>
+          </div>
+          <a className="btn ghost" href={CUSTOM_PLAN.href} data-track="choose_plan" data-plan="custom">
+            Email {LEGAL.contactEmail}
+          </a>
+        </div>
         <p className="msg">
           A connected user is one person signed in to one of your apps. Revoke someone and the place
           is free again. Prices in US dollars, taxes not included.

@@ -178,14 +178,15 @@ These are the limits of the hosted console. On your own server, change them in `
 | Free | $0 | 1 | 5 |
 | Pro | $19 | 5 | 50 |
 | Scale | $79 | 20 | 300 |
+| Custom | [Email us](mailto:support@aiuth.dev) | | |
 
 A connected user is one person signed in to one app. After a downgrade, the oldest apps and users keep working and the rest are paused.
 
 ### Turn on Stripe
 
-1. Put `STRIPE_SECRET_KEY` in `apps/server/.env` and run `bun run stripe:setup`. It creates the products and prices.
+1. Put `STRIPE_SECRET_KEY` in `apps/server/.env` and run `bun run stripe:setup`. It creates the products and prices. The one-container deploy does this on every start. A restricted key needs write access to Products and Prices.
 2. Add a webhook to `https://<server>/api/auth/stripe/webhook` with `checkout.session.completed` and `customer.subscription.created`, `.updated` and `.deleted`. Put its secret in `STRIPE_WEBHOOK_SECRET`. For local tests: `stripe listen --forward-to localhost:3000/api/auth/stripe/webhook`.
-3. In Stripe's customer portal settings, let customers switch plans, and add both prices.
+3. Save Stripe's [customer portal settings](https://dashboard.stripe.com/settings/billing/portal) once, or **Manage billing** and plan changes fail. There, let customers switch plans, and add both prices.
 
 Without both values, everyone is on Free. If the website and the server are on different subdomains, set `COOKIE_DOMAIN=.example.com`.
 

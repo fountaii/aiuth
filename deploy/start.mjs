@@ -138,6 +138,18 @@ try {
     if (seeded.status !== 0) throw new Error("The example app wasn't registered.");
   }
 
+  // Adds the prices that are missing in Stripe. Without them, nobody can subscribe, but the rest works.
+  if (serverEnv.STRIPE_SECRET_KEY) {
+    const prices = spawnSync("bun", ["run", "scripts/stripe-setup.ts"], {
+      cwd: inServer.cwd,
+      ...aiuth,
+      env: { ...base, HOME: "/home/aiuth", ...serverEnv },
+      stdio: ["ignore", "inherit", "inherit"],
+      timeout: 30_000,
+    });
+    if (prices.status !== 0) console.error("The prices weren't checked in Stripe. The key needs write access to Products and Prices.");
+  }
+
   run("server", "bun", ["dist/index.mjs"], inServer);
   run("website", "bun", ["/app/deploy/web.ts"], { owner: site });
   // It calls the API inside the container, and sends people to the public addresses.

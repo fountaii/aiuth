@@ -1,5 +1,6 @@
 import { PAID_PLANS, PLANS } from "@oauth/auth/plans";
 
+import { LEGAL } from "@/lib/legal";
 import { PROVIDER_IDS } from "@/lib/providers";
 
 export const HOME = {
@@ -35,6 +36,6 @@ export const FAQ = [
   },
   {
     question: "How much does aiuth cost?",
-    answer: `It’s free for ${PLANS.free.apps} app and ${PLANS.free.users} connected users. ${PAID_PLANS.map((plan) => `${plan.name} costs $${plan.price} per month for ${plan.apps} apps and ${plan.users} connected users.`).join(" ")} The code is under the MIT license, so you can also run it on your own server for free.`,
+    answer: `It’s free for ${PLANS.free.apps} app and ${PLANS.free.users} connected users. ${PAID_PLANS.map((plan) => `${plan.name} costs $${plan.price} per month for ${plan.apps} apps and ${plan.users} connected users.`).join(" ")} For more than that, email ${LEGAL.contactEmail}. The code is under the MIT license, so you can also run it on your own server for free.`,
   },
 ];

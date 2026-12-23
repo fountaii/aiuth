@@ -6,6 +6,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { authClient } from "@/lib/auth-client";
+import { CUSTOM_PLAN } from "@/lib/legal";
 import { trpc } from "@/utils/trpc";
 
 const date = new Intl.DateTimeFormat("en-US", { dateStyle: "long" });
@@ -141,6 +142,20 @@ export function BillingView() {
                   </td>
                 </tr>
               ))}
+              <tr>
+                <td>
+                  <strong className="cs-cell-main">{CUSTOM_PLAN.name}</strong>
+                  <span className="cs-cell-sub">{CUSTOM_PLAN.summary}</span>
+                </td>
+                <td className="num" data-label="Apps">Custom</td>
+                <td className="num" data-label="Connected users">Custom</td>
+                <td className="num" data-label="Per month">Let’s talk</td>
+                <td className="num">
+                  <a className="cs-btn sm ghost" href={CUSTOM_PLAN.href} data-track="choose_plan" data-plan="custom">
+                    Email us
+                  </a>
+                </td>
+              </tr>
             </tbody>
           </table>
         </div>
