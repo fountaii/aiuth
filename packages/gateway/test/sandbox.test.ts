@@ -228,10 +228,10 @@ server.listen(1455, "127.0.0.1", () => require("child_process").execFile(process
 
   test("remote host uses Claude manual code paste and never emits a localhost redirect", async () => {
     const cli = createCli(driver, 1);
-    const login = createCliLogin(driver, cli, "https://api.vaiderush.com.br");
+    const login = createCliLogin(driver, cli, "https://api.aiuth.dev");
     expect(login.mode).toBe("remote");
     try {
-      const started = await login.start(a, "claude", "https://api.vaiderush.com.br/next", {
+      const started = await login.start(a, "claude", "https://api.aiuth.dev/next", {
         callerKey: "flow-claude-1",
         ephemeralOnCancel: true,
       });
@@ -284,8 +284,8 @@ process.stdin.on("data", (c) => {
         ["docker", "exec", "-i", "-u", "root", `${prefix}-${key}`, "sh", "-c", "rm -f /usr/local/bin/claude; cat > /usr/local/bin/claude; chmod 755 /usr/local/bin/claude"],
         { stdin: Buffer.from(fake) },
       );
-      const login = createCliLogin(driver, cli, "https://api.vaiderush.com.br");
-      const started = await login.start(a, "claude", "https://api.vaiderush.com.br/next", {
+      const login = createCliLogin(driver, cli, "https://api.aiuth.dev");
+      const started = await login.start(a, "claude", "https://api.aiuth.dev/next", {
         callerKey: "flow-claude-ok",
       });
       expect(started).toEqual({
@@ -297,7 +297,7 @@ process.stdin.on("data", (c) => {
         "flow-claude-ok",
         "https://platform.claude.com/oauth/code/callback?code=goodcode&state=goodstate",
       );
-      expect(done).toEqual({ url: "https://api.vaiderush.com.br/next" });
+      expect(done).toEqual({ url: "https://api.aiuth.dev/next" });
       expect((await sh(key, "cat /tmp/claude-in")).out).toBe("goodcode#goodstate");
       expect(await cli.signedIn(a, "claude")).toBe(true);
     } finally {
@@ -308,9 +308,9 @@ process.stdin.on("data", (c) => {
 
   test("remote host uses Codex device-code flow and completes automatically on approval", async () => {
     const cli = createCli(driver, 1);
-    const login = createCliLogin(driver, cli, "https://api.vaiderush.com.br");
+    const login = createCliLogin(driver, cli, "https://api.aiuth.dev");
     try {
-      const started = await login.start(b, "codex", "https://api.vaiderush.com.br/next", {
+      const started = await login.start(b, "codex", "https://api.aiuth.dev/next", {
         callerKey: "flow-codex-real",
         ephemeralOnCancel: true,
       });
@@ -340,7 +340,7 @@ setTimeout(() => { writeFileSync("/tmp/codex-in", "ok"); process.exit(0); }, 600
         ["docker", "exec", "-i", "-u", "root", `${prefix}-${key}`, "sh", "-c", "rm -f /usr/local/bin/codex; cat > /usr/local/bin/codex; chmod 755 /usr/local/bin/codex"],
         { stdin: Buffer.from(fake) },
       );
-      const started = await login.start(b, "codex", "https://api.vaiderush.com.br/next", {
+      const started = await login.start(b, "codex", "https://api.aiuth.dev/next", {
         callerKey: "flow-codex-ok",
       });
       expect(started).toEqual({
@@ -353,7 +353,7 @@ setTimeout(() => { writeFileSync("/tmp/codex-in", "ok"); process.exit(0); }, 600
         await Bun.sleep(150);
         status = await login.status("flow-codex-ok");
       }
-      expect(status).toEqual({ status: "ready", url: "https://api.vaiderush.com.br/next" });
+      expect(status).toEqual({ status: "ready", url: "https://api.aiuth.dev/next" });
       expect(await cli.signedIn(b, "codex")).toBe(true);
     } finally {
       release();

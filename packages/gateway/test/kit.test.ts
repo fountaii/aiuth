@@ -606,7 +606,7 @@ describe("Sign in with Claude & Codex", () => {
     expect(isLoopbackUrl("http://localhost:3000")).toBe(true);
     expect(isLoopbackUrl("http://127.0.0.1:3000")).toBe(true);
     expect(isLoopbackUrl("http://[::1]:3000")).toBe(true);
-    expect(isLoopbackUrl("https://api.vaiderush.com.br")).toBe(false);
+    expect(isLoopbackUrl("https://api.aiuth.dev")).toBe(false);
     expect(isLoopbackUrl("https://example.com")).toBe(false);
 
     expect(normalizePastedCode("  abc123#state456  ")).toBe("abc123#state456");
