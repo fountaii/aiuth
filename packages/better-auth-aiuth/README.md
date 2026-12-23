@@ -63,6 +63,12 @@ There are no new tables or columns, so you don't need a migration for this packa
 | `mapProfileToUser` | Changes what is saved in the user. See [Emails](#emails) |
 | `redirectURI`, `disableSignUp`, `disableImplicitSignUp`, `overrideUserInfo` | The same as in [Generic OAuth](https://better-auth.com/docs/plugins/generic-oauth) |
 
+What it uses in OAuth terms:
+
+- **Callback URL:** `https://your-app.com/api/auth/callback/aiuth`. It ends with your `providerId`, if you changed it.
+- **Scopes:** none. aiuth has no scopes, so the package sends none.
+- **Token endpoint authentication:** `client_secret_post`, with PKCE (S256).
+
 ## Add the button
 
 The normal Better Auth client is enough:
