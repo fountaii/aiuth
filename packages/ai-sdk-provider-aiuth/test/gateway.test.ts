@@ -118,8 +118,10 @@ beforeAll(async () => {
   });
   let connection: string | undefined;
   for (const id of ["claude", "codex", "grok"] as const) {
+    // Adds each provider to the same person, as the app's server would.
+    const link = connection ? await kit.createLinkToken(app.clientId, app.clientSecret, connection) : undefined;
     const started = await kit.startConnect(
-      { clientId: app.clientId, redirectUri, connectionId: connection },
+      { clientId: app.clientId, redirectUri, linkToken: link?.link_token },
       id,
       `/connect?client_id=${app.clientId}`,
     );
