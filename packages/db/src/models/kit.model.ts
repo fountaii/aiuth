@@ -61,7 +61,7 @@ const attemptSchema = new Schema(
           redirectUri: { type: String, required: true },
           state: { type: String },
           codeChallenge: { type: String },
-          /** True when the caller explicitly passed a connection_id to attach another provider to it. */
+          /** True when the app's server asked, with a link token, to add a provider to this connection. */
           fixedConnection: { type: Boolean, default: false },
         },
         { _id: false },

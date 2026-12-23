@@ -112,7 +112,7 @@ Then choose which ones each app offers, in its settings in the console. The cons
 Know this before you turn one on:
 
 - **What was tested.** The sign-in of every provider was tested up to its own page, without an account. Every CLI except the ones marked *preview* also held a conversation with a pretend model, while an app tried to make it read files and run commands. No new provider was tested with a real account yet: run `bun run provider:check <name>` with yours first.
-- **Email isn't proof.** Only Claude and Codex prove whose email it is. For the others `email_verified` is `false`, so never match accounts by email. To add one of them to a user who already signed in, send that user's `connection_id` to `/oauth/authorize`.
+- **Email isn't proof.** Only Claude and Codex prove whose email it is. For the others `email_verified` is `false`, so never match accounts by email. To add one of them to a user who already signed in, get a `link_token` for that user's `connection_id` from `POST /oauth/link` and send it to `/oauth/authorize`.
 - **Text only.** The other providers answer with text. They don't take images.
 - **Retired.** Continue, Roo Code and Plandex were discontinued by their makers and get no more fixes. What runs here is their last version, with an OpenRouter key.
 - **Not always the CLI.** Aider runs through its own Python package. OpenHands Agent Canvas and Plandex run their own servers inside the person's sandbox, closed to everyone else. Agent Canvas runs without its web page.
@@ -156,12 +156,13 @@ The secret never goes to the browser. `/v1` refuses the `access_token`, which on
 | Address | What it does |
 | --- | --- |
 | `GET /.well-known/oauth-authorization-server` | Lets OAuth libraries find the other addresses |
-| `GET /oauth/authorize` | Starts the sign-in. Takes `client_id`, `redirect_uri`, `state`, `code_challenge` (S256), `provider` and `connection_id` |
+| `GET /oauth/authorize` | Starts the sign-in. Takes `client_id`, `redirect_uri`, `state`, `code_challenge` (S256), `provider` and `link_token` |
 | `POST /oauth/token` | Trades the code. Client secret by HTTP Basic or in the body |
+| `POST /oauth/link` | Takes the client secret and a `connection_id`, and returns a `link_token` for 10 minutes. With it, `/oauth/authorize` adds a provider to someone who already signed in |
 | `GET /oauth/userinfo` | Profile, with the `access_token` |
 | `POST /oauth/revoke` | Signs out one `provider`, or everything, and deletes the container |
 | `GET /v1/models` | Models of every provider the person connected |
-| `POST /v1/chat/completions` | Chat with streaming, and base64 images with Claude and Codex. The model picks the provider, or write `provider/model` |
+| `POST /v1/chat/completions` | Chat with streaming, and base64 images with Claude. Tools from the app are refused. The model picks the provider, or write `provider/model` |
 
 ## Deploy it
 

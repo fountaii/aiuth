@@ -715,7 +715,7 @@ function AppWorkspace(props: {
             <div>
               <h2>People connected to {app.name}</h2>
               <p>
-                Claude and Codex with the same email are one user. Other providers join when you send connection_id.
+                Claude and Codex with the same email are one user. Other providers join when your server asks for a link_token.
               </p>
             </div>
           </div>
@@ -1103,8 +1103,9 @@ function ApiDocsView({ apps }: { apps: AppItem[] }) {
   const cid = chosen?.clientId ?? "app_YOUR_CLIENT_ID";
 
   const endpoints = [
-    ["GET", `${SERVER}/oauth/authorize?client_id=${cid}&provider=claude`, "Starts the sign-in. Also takes redirect_uri, state, code_challenge (S256) and connection_id, which adds a provider to someone who already signed in. Without provider, people choose."],
+    ["GET", `${SERVER}/oauth/authorize?client_id=${cid}&provider=claude`, "Starts the sign-in. Also takes redirect_uri, state, code_challenge (S256) and link_token. Without provider, people choose."],
     ["POST", `${SERVER}/oauth/token`, "Trades the code, with your client secret, for access_token, connection_id and the user."],
+    ["POST", `${SERVER}/oauth/link`, "Takes your client secret and a connection_id, and returns a link_token for 10 minutes. Send it to /oauth/authorize to add a provider to someone who already signed in."],
     ["GET", `${SERVER}/oauth/userinfo`, "Returns the profile. Takes the access_token, or your secret and X-Connection-Id."],
     ["GET", `${SERVER}/v1/models`, "Lists the models this user connected. Needs your secret and X-Connection-Id."],
     ["POST", `${SERVER}/v1/chat/completions`, "OpenAI-compatible chat with streaming. Needs your secret and X-Connection-Id."],

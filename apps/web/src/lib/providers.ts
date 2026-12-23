@@ -75,6 +75,7 @@ export async function startConnectFlow(
     state?: string;
     codeChallenge?: string;
     codeChallengeMethod?: string;
+    linkToken?: string;
     connectionId?: string;
   },
   provider: ProviderId,

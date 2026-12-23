@@ -174,12 +174,15 @@ function createHarness(limits?: KitConfig["limits"]) {
   ) {
     if (options?.identity) nextIdentity = options.identity;
     const verifier = options?.pkce ? randomToken(48) : undefined;
+    const link = options?.connectionId
+      ? await kit.createLinkToken(app.clientId, app.clientSecret, options.connectionId)
+      : undefined;
     const started = await kit.startConnect(
       {
         clientId: app.clientId,
         redirectUri,
         state: options?.state,
-        connectionId: options?.connectionId,
+        linkToken: link?.link_token,
         ...(verifier ? { codeChallenge: sha256(verifier), codeChallengeMethod: "S256" } : {}),
       },
       providerId,
@@ -332,7 +335,7 @@ describe("Sign in with Claude & Codex", () => {
     expect(await fails(kit.listModels(creds))).toMatchObject({ status: 401 });
   });
 
-  test("explicit connection_id attaches a second provider even with a different email", async () => {
+  test("a link token attaches a second provider even with a different email", async () => {
     const { kit, containers, signIn } = createHarness();
     const app = await kit.createApp("dev-1", { name: "Notes", redirectUris: [redirectUri] });
 
@@ -350,6 +353,36 @@ describe("Sign in with Claude & Codex", () => {
     expect(second.connection_id).toBe(first.connection_id);
     expect(second.providers.sort()).toEqual(["claude", "codex"]);
     expect(containers.size).toBe(1);
+  });
+
+  test("only the app's server can choose which user a sign-in belongs to", async () => {
+    const { kit, signIn } = createHarness();
+    const app = await kit.createApp("dev-1", { name: "Notes", redirectUris: [redirectUri] });
+    const other = await kit.createApp("dev-2", { name: "Other", redirectUris: [redirectUri] });
+    const victim = await (await signIn(app, "claude")).exchange();
+    const start = (extra: object, clientId = app.clientId) =>
+      kit.startConnect({ clientId, redirectUri, ...extra }, "codex", "/connect");
+
+    // Knowing someone's connection_id isn't enough to sign in as them.
+    expect(await fails(start({ connectionId: victim.connection_id }))).toMatchObject({ code: "link_token_required" });
+    expect(
+      await fails(kit.createLinkToken(app.clientId, "wrong", victim.connection_id)),
+    ).toMatchObject({ status: 401 });
+    expect(
+      await fails(kit.createLinkToken(other.clientId, other.clientSecret, victim.connection_id)),
+    ).toMatchObject({ code: "invalid_connection" });
+
+    const { link_token: linkToken } = await kit.createLinkToken(app.clientId, app.clientSecret, victim.connection_id);
+    expect(linkToken).not.toContain(victim.connection_id);
+    expect(await fails(start({ linkToken: `${linkToken.slice(0, -4)}AAAA` }))).toMatchObject({ code: "invalid_link" });
+    expect(await fails(start({ linkToken }, other.clientId))).toMatchObject({ code: "invalid_link" });
+    const now = Date.now;
+    Date.now = () => now() + 11 * 60_000;
+    try {
+      expect(await fails(start({ linkToken }))).toMatchObject({ code: "invalid_link" });
+    } finally {
+      Date.now = now;
+    }
   });
 
   test("OAuth security: PKCE, single-use codes, flow cookie binding, encrypted tokens and app provider rules", async () => {

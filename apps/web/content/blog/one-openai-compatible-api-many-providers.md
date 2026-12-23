@@ -69,4 +69,4 @@ Yes, when the other service has an OpenAI-compatible address. Set `baseURL` and 
 
 ### Which features does aiuth’s API support?
 
-Chat with streaming, a list of models, and images with Claude and Codex. The other providers answer with text only.
+Chat with streaming, a list of models, and images with Claude. The other providers answer with text only, and none of them accepts tools from your app.

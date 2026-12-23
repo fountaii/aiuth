@@ -37,6 +37,7 @@ export type { CliLoginMode, CliLoginStatus, CliLoginStep } from "./sandbox/cli-l
 
 const GRANT_DAYS = 90;
 const CODE_MINUTES = 5;
+const LINK_MINUTES = 10;
 const ATTEMPT_MINUTES = 15;
 /** Owner of the apps that belong to the installation itself, such as the console's own sign-in. */
 const SYSTEM = "system";
@@ -50,13 +51,15 @@ export type Credentials = {
   provider?: string | null;
 };
 
-/** Only `clientId` is required. Optional `connectionId` attaches a second provider to an existing instance. */
+/** Only `clientId` is required. `linkToken`, from `createLinkToken`, adds a provider to someone who already signed in. */
 export type AuthorizeParams = {
   clientId: string;
   redirectUri?: string;
   state?: string;
   codeChallenge?: string;
   codeChallengeMethod?: string;
+  linkToken?: string;
+  /** Refused. Anyone can edit this address, so it can't say which user is signing in. */
   connectionId?: string;
 };
 
@@ -399,6 +402,31 @@ export function createKit(
   }
 
   // ---------------------------------------------------------------- authorization
+  /**
+   * Lets an app's server add a provider to one of its users. Whoever completes a sign-in with this
+   * token becomes that user, so it takes the client secret and expires fast.
+   */
+  async function createLinkToken(clientId: string, clientSecret: string, connectionId: string) {
+    const appId = String((await authenticateApp(clientId, clientSecret))._id);
+    if (!(await isConnected(appId, connectionId)))
+      throw new GatewayError(400, "invalid_connection", "This connection doesn't belong to this app.");
+    const payload = { connectionId, expiresAt: Date.now() + LINK_MINUTES * 60_000 };
+    return {
+      link_token: vault.seal(JSON.stringify(payload), `link:${appId}`),
+      expires_in: LINK_MINUTES * 60,
+    };
+  }
+
+  function openLinkToken(appId: string, token: string): string {
+    try {
+      const { connectionId, expiresAt } = JSON.parse(vault.open(token, `link:${appId}`));
+      if (typeof connectionId === "string" && expiresAt > Date.now()) return connectionId;
+    } catch {
+      // Not a token of ours, or one made for another app.
+    }
+    throw new GatewayError(400, "invalid_link", "This link expired. Go back to the app and try again.");
+  }
+
   /** Never redirect to an address that this function hasn't accepted. */
   async function checkAuthorize(params: AuthorizeParams) {
     const app = await App.findOne({ clientId: params.clientId }).lean();
@@ -414,12 +442,17 @@ export function createKit(
 
     const appId = String(app._id);
     let connectedProviders: ProviderId[] = [];
-    if (params.connectionId) {
-      if (!/^con_[\w-]+$/.test(params.connectionId))
-        throw new GatewayError(400, "invalid_connection", "Invalid connection_id.");
+    if (params.connectionId)
+      throw new GatewayError(
+        400,
+        "link_token_required",
+        "connection_id isn't accepted here. Get a link_token from POST /oauth/link and send that.",
+      );
+    const connectionId = params.linkToken ? openLinkToken(appId, params.linkToken) : undefined;
+    if (connectionId) {
       const grants = await Grant.find({
         appId,
-        connectionId: params.connectionId,
+        connectionId,
         expiresAt: { $gt: new Date() },
       })
         .select({ provider: 1 })
@@ -428,7 +461,7 @@ export function createKit(
         throw new GatewayError(400, "invalid_connection", "This connection doesn't belong to this app.");
       connectedProviders = [...new Set(grants.map((grant) => grant.provider as ProviderId))];
     }
-    return { app, redirectUri, providers: appProviders(app), connectedProviders };
+    return { app, redirectUri, providers: appProviders(app), connectedProviders, connectionId };
   }
 
   const back = (redirectUri: string, state: string | undefined, extra: Record<string, string>) => {
@@ -460,7 +493,7 @@ export function createKit(
     providerId: string,
     returnTo: string,
   ): Promise<StartStep & { flowToken: string }> {
-    const { app, redirectUri, providers: allowed } = await checkAuthorize(params);
+    const { app, redirectUri, providers: allowed, connectionId } = await checkAuthorize(params);
     if (!allowed.includes(providerId as ProviderId))
       throw new GatewayError(
         400,
@@ -471,8 +504,8 @@ export function createKit(
     const target = provider(providerId);
     const safeBack = safeReturn(returnTo);
     const appId = String(app._id);
-    const fixedConnection = Boolean(params.connectionId);
-    const stagingId = params.connectionId ?? `stg_${randomToken(16)}`;
+    const fixedConnection = Boolean(connectionId);
+    const stagingId = connectionId ?? `stg_${randomToken(16)}`;
     // Another CLI has a sandbox of its own, so what is in the shared one doesn't matter to it.
     const hadAccount = fixedConnection
       ? Boolean(
@@ -1015,6 +1048,7 @@ export function createKit(
     listAppConnections,
     revokeAppConnection,
     checkAuthorize,
+    createLinkToken,
     deny,
     startConnect,
     finishConnect,

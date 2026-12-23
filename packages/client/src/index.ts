@@ -80,9 +80,16 @@ export function createAgentLogin(options: AgentLoginOptions) {
     /**
      * Call on every click. Save `state` and `verifier` in the person's session.
      * No `userId` is required: identity comes straight from the provider.
-     * Pass `connectionId` only when attaching another provider to an active session.
+     * Pass `connectionId` only to add another provider to the person signed in to this session.
+     * Take it from your session or database, never from what the browser sends.
      */
     async start(startOptions?: { provider?: Provider; connectionId?: string }) {
+      let linkToken: string | undefined;
+      if (startOptions?.connectionId) {
+        const response = await post("/oauth/link", { connection_id: startOptions.connectionId });
+        if (!response.ok) throw new Error(`Link failed: ${response.status}`);
+        linkToken = ((await response.json()) as { link_token: string }).link_token;
+      }
       const state = random();
       const verifier = random();
       const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
@@ -93,7 +100,7 @@ export function createAgentLogin(options: AgentLoginOptions) {
         code_challenge: base64url(new Uint8Array(digest)),
         code_challenge_method: "S256",
         ...(startOptions?.provider ? { provider: startOptions.provider } : {}),
-        ...(startOptions?.connectionId ? { connection_id: startOptions.connectionId } : {}),
+        ...(linkToken ? { link_token: linkToken } : {}),
       });
       return { url: `${options.kitWebUrl}/connect?${query}`, state, verifier };
     },

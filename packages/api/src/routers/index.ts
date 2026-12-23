@@ -37,6 +37,7 @@ const authorize = z.object({
   state: z.string().max(2000).optional(),
   codeChallenge: z.string().max(200).optional(),
   codeChallengeMethod: z.string().max(20).optional(),
+  linkToken: z.string().max(1000).optional(),
   connectionId: z.string().max(200).optional(),
 });
 

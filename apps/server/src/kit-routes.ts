@@ -90,6 +90,7 @@ const tokenBody = z.object({
   redirect_uri: z.string().optional(),
   code_verifier: z.string().min(43).max(128).optional(),
 });
+const linkBody = z.object({ ...client, connection_id: z.string() });
 const revokeBody = z
   .object({
     ...client,
@@ -106,6 +107,7 @@ const connectStartBody = z.object({
   state: z.string().max(2000).optional(),
   codeChallenge: z.string().max(200).optional(),
   codeChallengeMethod: z.string().max(20).optional(),
+  linkToken: z.string().min(1).max(1000).optional(),
   connectionId: z.string().min(1).max(200).optional(),
   provider: z.enum(PROVIDER_IDS),
   returnTo: z.string().min(1).max(4000),
@@ -182,6 +184,18 @@ export const kitRoutes = new Elysia()
     }, oauthFail),
     raw,
   )
+  // Lets the app's server add another provider to a person who already signed in.
+  .post(
+    "/oauth/link",
+    handle(async (request) => {
+      const body = parse(linkBody, await clientFields(request));
+      return Response.json(
+        await kit.createLinkToken(body.client_id, body.client_secret, body.connection_id),
+        { headers: { "cache-control": "no-store" } },
+      );
+    }, oauthFail),
+    raw,
+  )
   .get(
     "/oauth/userinfo",
     handle(async (request) =>
@@ -227,6 +241,7 @@ export const kitRoutes = new Elysia()
           state: body.state,
           codeChallenge: body.codeChallenge,
           codeChallengeMethod: body.codeChallengeMethod,
+          linkToken: body.linkToken,
           connectionId: body.connectionId,
         },
         body.provider,

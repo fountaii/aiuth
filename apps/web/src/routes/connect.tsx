@@ -39,6 +39,7 @@ export const Route = createFileRoute("/connect")({
     state: text,
     code_challenge: text,
     code_challenge_method: text,
+    link_token: text,
     connection_id: text,
     provider: text,
     error: z.string().optional().catch(undefined),
@@ -54,6 +55,7 @@ function Connect() {
     state: search.state,
     codeChallenge: search.code_challenge,
     codeChallengeMethod: search.code_challenge_method,
+    linkToken: search.link_token,
     connectionId: search.connection_id,
   };
   const info = useQuery({ ...trpc.connect.info.queryOptions(params), retry: false });
