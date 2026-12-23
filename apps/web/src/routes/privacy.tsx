@@ -3,9 +3,15 @@ import { Link, createFileRoute } from "@tanstack/react-router";
 
 import Footer from "@/components/footer";
 import { LEGAL } from "@/lib/legal";
+import { pageHead } from "@/lib/site";
 
 export const Route = createFileRoute("/privacy")({
-  head: () => ({ meta: [{ title: "Privacy Policy | aiuth" }] }),
+  head: () =>
+    pageHead({
+      title: "Privacy Policy | aiuth",
+      description: "What aiuth does with personal data, for developers who use the console and people who sign in to an app through it.",
+      path: "/privacy",
+    }),
   component: Privacy,
 });
 
@@ -41,6 +47,10 @@ function Privacy() {
           <li>
             <strong>Billing:</strong> your plan, its status and your Stripe customer number. Stripe
             handles your card, and we never receive its number.
+          </li>
+          <li>
+            <strong>Use of the site:</strong> see “Analytics” below. In the console, your name, email
+            and sign-up date go with it.
           </li>
         </ul>
 
@@ -84,6 +94,7 @@ function Privacy() {
             affiliated with any of them.
           </li>
           <li>Stripe, if you buy a plan.</li>
+          <li>Himetrica, which measures the use of aiuth.dev.</li>
           <li>The companies that host our servers, and authorities when the law requires it.</li>
         </ul>
         <p>These companies may process data in other countries.</p>
@@ -97,7 +108,17 @@ function Privacy() {
             “Last used” label. You can clear both in your browser.
           </li>
         </ul>
-        <p>We don’t use advertising or analytics cookies.</p>
+        <p>We don’t use advertising cookies.</p>
+
+        <h2>Analytics</h2>
+        <p>
+          On aiuth.dev we use Himetrica to learn which pages and buttons are useful. It receives the
+          pages you open, how long you stay and how far you scroll, the site you came from, your
+          screen size, the buttons you use, and technical data such as your IP address. It keeps a
+          visitor number in your browser, in a cookie or in storage, for up to a year or until you
+          clear it. It doesn’t run on the page where you sign in to someone else’s app, or on copies
+          of aiuth that other people host.
+        </p>
 
         <h2>How long we keep it</h2>
         <ul>

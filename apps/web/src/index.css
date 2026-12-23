@@ -448,6 +448,69 @@
   .plans dd { font-weight: 600; font-variant-numeric: tabular-nums; }
   .plans .btn { margin-top: auto; }
 
+  .faq { padding: 14vh var(--gut); background: var(--ground); display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: 36px clamp(28px, 5vw, 88px); }
+  .faq h2 { font-size: clamp(40px, 4.6vw, 72px); }
+  .faq dl > div { padding: 24px 0 28px; border-top: 1px solid var(--rule); }
+  .faq dt { font-size: clamp(21px, 1.8vw, 26px); font-weight: 600; letter-spacing: -.025em; line-height: 1.2; }
+  .faq dd { margin-top: 10px; color: var(--quiet); max-width: 38em; }
+
+  .dots { width: 108px; height: 60px; fill: var(--edge); }
+  .dots .is-on { fill: var(--lime); }
+  .blog { min-height: 100svh; padding-bottom: 90px; }
+  .blog-head { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); gap: 20px clamp(28px, 5vw, 88px); align-items: end; padding: 150px var(--gut) 44px; background: var(--lime); color: var(--dark); }
+  .blog-head h1 { font-size: clamp(48px, 7.4vw, 124px); letter-spacing: -.05em; line-height: .9; }
+  .nav:has(~ .blog) { background: var(--ground); }
+  .blog-list { padding: 0 var(--gut); }
+  .blog-list li { border-bottom: 1px solid var(--rule); }
+  .blog-list a { display: grid; grid-template-columns: 108px minmax(0, 1fr) 170px; gap: 12px clamp(24px, 4vw, 64px); padding: 34px 0; }
+  .blog-list h2 { font-size: clamp(24px, 2.3vw, 34px); line-height: 1.1; transition: color .15s; }
+  .blog-list a:hover h2 { color: var(--lime); }
+  .blog-list p { margin-top: 10px; max-width: 40em; font-size: 17px; color: var(--quiet); }
+  .blog-list a > span { font-size: 15px; color: var(--quiet); }
+
+  .post { display: grid; grid-template-columns: 230px minmax(0, 720px); gap: 0 clamp(36px, 7vw, 110px); justify-content: center; padding: 130px var(--gut) 90px; }
+  .post > header { grid-column: 1 / -1; padding-bottom: 44px; }
+  .post > header h1 { margin: 18px 0 20px; max-width: 17em; font-size: clamp(38px, 5.2vw, 78px); }
+  .post-toc { position: sticky; top: 100px; align-self: start; font-size: 15px; line-height: 1.35; }
+  .post-toc ul { display: grid; gap: 11px; margin-top: 24px; }
+  .post-toc a { color: var(--quiet); }
+  .post-toc a:hover { color: var(--ink); }
+  .post article > :first-child { font-size: 22px; line-height: 1.45; }
+  .post article h2 { margin: 56px 0 14px; font-size: 32px; line-height: 1.1; scroll-margin-top: 96px; }
+  .post article h3 { margin: 30px 0 8px; font-size: 21px; line-height: 1.25; letter-spacing: -.02em; scroll-margin-top: 96px; }
+  .post article :is(p, ul, ol, pre, .scroll) + :is(p, ul, ol, pre, .scroll) { margin-top: 18px; }
+  .post article :is(ul, ol) { padding-left: 24px; }
+  .post article ul { list-style: disc; }
+  .post article ol { list-style: decimal; }
+  .post article li + li { margin-top: 8px; }
+  .post article a { color: var(--lime); text-decoration: underline; text-underline-offset: .2em; }
+  .post article code { font: 400 .86em "JetBrains Mono", monospace; overflow-wrap: anywhere; }
+  .post article pre { overflow-x: auto; padding: 18px 20px; border: 1px solid var(--rule); border-radius: 10px; background: var(--panel); line-height: 1.65; }
+  .post article pre code { overflow-wrap: normal; }
+  .post article .scroll { overflow-x: auto; }
+  .post article table { width: 100%; min-width: 540px; border-collapse: collapse; font-size: 16px; line-height: 1.4; }
+  .post article :is(th, td) { padding: 12px 18px 12px 0; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
+  .post article th { font-weight: 600; }
+  .post-end, .post-next { grid-column: 2; }
+  .post-end { margin-top: 70px; padding: 32px; border-radius: 12px; background: var(--lime); color: var(--dark); }
+  .post-end h2 { font-size: 36px; }
+  .post-end p { margin: 12px 0 22px; }
+  .post-end .btn { background: var(--dark); color: var(--lime); }
+  .post-next { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; margin-top: 44px; }
+  .post-next strong { display: block; font-size: 20px; font-weight: 600; line-height: 1.2; }
+  .post-next span { display: block; margin-top: 8px; font-size: 15px; color: var(--quiet); }
+  .post-next a:hover strong { color: var(--lime); }
+  @media (max-width: 860px) {
+    .faq, .blog-head, .post { grid-template-columns: minmax(0, 1fr); }
+    .blog-head { padding-top: 116px; }
+    .blog-list a { grid-template-columns: minmax(0, 1fr); padding: 28px 0; }
+    .post { padding-top: 104px; }
+    .post > header { padding-bottom: 28px; }
+    .post-toc { position: static; margin-bottom: 34px; }
+    .post-end, .post-next { grid-column: 1; }
+    .post-next { grid-template-columns: 1fr; }
+  }
+
   .legal { max-width: 760px; margin: 0 auto; padding: 130px 24px 90px; }
   .legal h1 { font-size: clamp(40px, 5vw, 64px); }
   .legal h1 + p { margin-top: 14px; color: var(--quiet); }

@@ -11,7 +11,7 @@ export function GitHubMark({ size = 20 }: { size?: number }) {
 
 export function GitHubLink({ className, label = "GitHub" }: { className?: string; label?: string }) {
   return (
-    <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" className={className}>
+    <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" className={className} data-track="open_github">
       <GitHubMark />
       <span>{label}</span>
     </a>

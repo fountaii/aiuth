@@ -34,3 +34,7 @@ Each provider is the vendor's own CLI, or its package or server, in an image of 
 A CLI that can't turn off its tools can't be added: an app would get a shell next to the person's sign-in.
 
 Report security problems [in private](SECURITY.md), not in an issue. By contributing, you agree that your work is released under the [MIT License](LICENSE).
+
+## Write a blog post
+
+Add a Markdown file to `apps/web/content/blog`, with the same fields at the top as the others. Its name is the address. Under `## Questions`, each `###` is a question that search engines can show with its answer. Then run `bun run og <name>` in `apps/web`, which needs Chrome, to draw its preview image. The build adds the post to the blog, `sitemap.xml` and `llms.txt`.

@@ -4,6 +4,8 @@ import { varlockVitePlugin } from "@varlock/vite-integration";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
+import { blog } from "./blog-plugin.ts";
+
 export default defineConfig({
   server: {
     port: 3001,
@@ -14,6 +16,7 @@ export default defineConfig({
     tsconfigPaths: true,
   },
   plugins: [
+    blog(),
     varlockVitePlugin({ ssrInjectMode: "auto-load" }),
     tailwindcss(),
     tanstackRouter({

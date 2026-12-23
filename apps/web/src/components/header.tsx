@@ -2,6 +2,7 @@ import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
 import { GitHubLink } from "@/components/github-link";
+import { forget, identify } from "@/lib/analytics";
 import { authClient } from "@/lib/auth-client";
 import { queryClient } from "@/utils/trpc";
 
@@ -24,11 +25,16 @@ export default function Header() {
     return () => removeEventListener("scroll", look);
   }, [home]);
 
+  useEffect(() => {
+    if (session) identify(session.user);
+  }, [session]);
+
   // The console has its own sidebar, and the sign-in page belongs to the customer's app.
   if (inConsole || pathname === "/connect") return null;
 
   const signOut = async () => {
     await authClient.signOut();
+    forget();
     queryClient.clear();
     navigate({ to: "/" });
   };

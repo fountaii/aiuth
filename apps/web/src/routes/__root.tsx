@@ -13,6 +13,7 @@ export interface RouterAppContext {
 }
 
 export const Route = createRootRouteWithContext<RouterAppContext>()({
+  head: () => ({ meta: [{ title: "aiuth" }] }),
   component: RootComponent,
   notFoundComponent: () => (
     <main className="solo">
@@ -26,7 +27,8 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
 function RootComponent() {
   return (
     <>
-      <HeadContent />
+      {/* In the build, src/prerender.tsx writes these tags. */}
+      {!import.meta.env.SSR && <HeadContent />}
       <Header />
       <Outlet />
       <Toaster theme="dark" richColors />

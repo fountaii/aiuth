@@ -5,9 +5,38 @@ import { useEffect, useRef } from "react";
 import Footer from "@/components/footer";
 import { GitHubLink } from "@/components/github-link";
 import { ProviderWall } from "@/components/provider-wall";
+import { FAQ, HOME } from "@/lib/home";
+import { LICENSE_URL, ORGANIZATION, SITE_URL, faqData, pageHead } from "@/lib/site";
 import { type Stage, createSwarm, shapes } from "@/lib/swarm";
 
-export const Route = createFileRoute("/")({ component: Landing });
+export const Route = createFileRoute("/")({
+  head: () =>
+    pageHead({
+      ...HOME,
+      path: "/",
+      data: [
+        ORGANIZATION,
+        { "@type": "WebSite", name: "aiuth", url: SITE_URL, publisher: ORGANIZATION },
+        {
+          "@type": "SoftwareApplication",
+          name: "aiuth",
+          description: HOME.description,
+          url: SITE_URL,
+          applicationCategory: "DeveloperApplication",
+          operatingSystem: "Web, Docker",
+          license: LICENSE_URL,
+          offers: PLAN_LIST.map((plan) => ({
+            "@type": "Offer",
+            name: plan.name,
+            price: plan.price,
+            priceCurrency: "USD",
+          })),
+        },
+        faqData(FAQ),
+      ],
+    }),
+  component: Landing,
+});
 
 /** The particles are decoration: the page reads the same without them. */
 function useSwarm() {
@@ -82,7 +111,7 @@ function Landing() {
               runs on their own AI account, in a container of their own.
             </p>
             <div className="actions">
-              <Link to="/dashboard" className="btn">
+              <Link to="/dashboard" className="btn" data-track="open_console" data-place="hero">
                 Open the console
               </Link>
               <GitHubLink className="btn ghost" label="View on GitHub" />
@@ -205,6 +234,8 @@ function Landing() {
                 to="/dashboard"
                 search={plan.price ? { tab: "billing" } : {}}
                 className={plan.id === "pro" ? "btn" : "btn ghost"}
+                data-track="choose_plan"
+                data-plan={plan.id}
               >
                 {plan.price ? `Choose ${plan.name}` : "Start free"}
               </Link>
@@ -215,6 +246,18 @@ function Landing() {
           A connected user is one person signed in to one of your apps. Revoke someone and the place
           is free again. Prices in US dollars, taxes not included.
         </p>
+      </section>
+
+      <section className="faq" id="faq">
+        <h2>Before you ask</h2>
+        <dl>
+          {FAQ.map(({ question, answer }) => (
+            <div key={question}>
+              <dt>{question}</dt>
+              <dd>{answer}</dd>
+            </div>
+          ))}
+        </dl>
       </section>
 
       <section className="final" id="start">
@@ -228,7 +271,7 @@ function Landing() {
               Create an app, paste the button and sign in as your first user. Free, with no card.
             </p>
             <div className="actions">
-              <Link to="/dashboard" className="btn">
+              <Link to="/dashboard" className="btn" data-track="open_console" data-place="final">
                 Open the console
               </Link>
               <GitHubLink className="btn outline" label="View on GitHub" />

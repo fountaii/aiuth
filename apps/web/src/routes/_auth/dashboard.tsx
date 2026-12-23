@@ -28,6 +28,7 @@ import { Disclaimer } from "@/components/footer";
 import { ProviderLogo } from "@/components/provider-button";
 import { ProviderPicker } from "@/components/provider-picker";
 import { ENV } from "@/env";
+import { forget, track } from "@/lib/analytics";
 import { authClient } from "@/lib/auth-client";
 import { DEFAULT_PROVIDERS, PROVIDERS, PROVIDER_IDS, type ProviderId } from "@/lib/providers";
 import { queryClient, trpc } from "@/utils/trpc";
@@ -246,6 +247,7 @@ function Dashboard() {
 
   const signOut = async () => {
     await authClient.signOut();
+    forget();
     queryClient.clear();
     await navigate({ to: "/" });
   };
@@ -1204,6 +1206,7 @@ function NewAppModal(props: {
     trpc.apps.create.mutationOptions({
       onSuccess: (created) => {
         void refresh();
+        track("app_created", { providers: selected.join(",") });
         onCreated(created);
       },
       onError: failed,

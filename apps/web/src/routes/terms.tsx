@@ -3,9 +3,15 @@ import { Link, createFileRoute } from "@tanstack/react-router";
 
 import Footer from "@/components/footer";
 import { LEGAL } from "@/lib/legal";
+import { pageHead } from "@/lib/site";
 
 export const Route = createFileRoute("/terms")({
-  head: () => ({ meta: [{ title: "Terms of Use | aiuth" }] }),
+  head: () =>
+    pageHead({
+      title: "Terms of Use | aiuth",
+      description: "The terms for using aiuth, as a developer or as a person who signs in to an app with an AI account.",
+      path: "/terms",
+    }),
   component: Terms,
 });
 

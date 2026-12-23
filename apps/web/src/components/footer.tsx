@@ -17,6 +17,7 @@ export default function Footer() {
         <Disclaimer />
       </p>
       <nav aria-label="Footer">
+        <Link to="/blog">Blog</Link>
         <Link to="/terms">Terms of Use</Link>
         <Link to="/privacy">Privacy Policy</Link>
         <a href={LICENSE_URL} target="_blank" rel="noopener noreferrer">

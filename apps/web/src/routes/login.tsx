@@ -7,6 +7,7 @@ import z from "zod";
 
 import Footer from "@/components/footer";
 import { ProviderButton } from "@/components/provider-button";
+import { track } from "@/lib/analytics";
 import { authClient } from "@/lib/auth-client";
 import { type ProviderId, explain } from "@/lib/providers";
 import { trpc } from "@/utils/trpc";
@@ -39,6 +40,7 @@ function Login() {
   const unavailable = providers.data?.list.length === 0;
 
   const signIn = async (provider: ProviderId) => {
+    track("sign_in_started", { provider });
     setBusy(provider);
     setError("");
     const next = safeNext(search.next);
