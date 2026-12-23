@@ -83,6 +83,10 @@ const BASE_ARGS = [
   "--safe-mode",
 ];
 
+// Without this, "@/some/file" in a message makes the CLI paste that file into the prompt, tools or
+// no tools. An app could then ask for the person's saved login and read it in the answer.
+const NO_FILE_MENTIONS = { CLAUDE_CODE_DISABLE_ATTACHMENTS: "1" };
+
 const plain = (content: string | { text: string }[] | null | undefined) =>
   typeof content === "string" ? content : (content ?? []).map((part) => part.text).join("");
 
@@ -125,7 +129,7 @@ async function connect(
   const child = await driver.exec(
     key,
     ["sh", "-c", 'cd /srv && exec claude "$@"', "claude", ...BASE_ARGS, ...extraArgs],
-    env,
+    { ...env, ...NO_FILE_MENTIONS },
   );
   let stderr = "";
   child.stderr.on("data", (chunk) => (stderr = (stderr + chunk).slice(-2000)));
