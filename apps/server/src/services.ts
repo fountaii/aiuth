@@ -17,7 +17,7 @@ export const kit: Kit = createKit({
   publicUrl,
   webUrl: trim(ENV.CORS_ORIGIN),
   vaultKey: ENV.VAULT_KEY,
-  sandbox: { driver: ENV.SANDBOX_DRIVER, image: ENV.SANDBOX_IMAGE, idleMinutes: 10 },
+  sandbox: { driver: ENV.SANDBOX_DRIVER, image: ENV.SANDBOX_IMAGE, prefix: ENV.SANDBOX_PREFIX, idleMinutes: 10 },
   limits: async (ownerId) => (await billing.get(ownerId)).plan,
 });
 

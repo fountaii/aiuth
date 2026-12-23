@@ -6,5 +6,5 @@ export type KitConfig = {
   vaultKey: string;
   /** What the owner of an app may use. Undefined, here or as the answer, means no limit. */
   limits?: (ownerId: string) => Promise<{ apps: number; users: number } | undefined>;
-  sandbox: { driver: "off" | "docker" | "sbx"; image: string; idleMinutes: number };
+  sandbox: { driver: "off" | "docker" | "sbx"; image: string; prefix?: string; idleMinutes: number };
 };

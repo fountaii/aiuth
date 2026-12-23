@@ -86,6 +86,7 @@ export function createKit(
     (config.sandbox.driver === "docker"
       ? dockerDriver({
           image: config.sandbox.image,
+          prefix: config.sandbox.prefix,
           allow: CLI_HOSTS.map((host) => `${host}:443`),
         })
       : config.sandbox.driver === "sbx"

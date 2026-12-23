@@ -18,6 +18,10 @@ const login = createAgentLogin({
   redirectUri: env("KIT_REDIRECT_URI"),
 });
 
+// Behind a proxy, the request itself doesn't show the public address.
+const publicOrigin = new URL(env("KIT_REDIRECT_URI")).origin;
+const secure = publicOrigin.startsWith("https:") ? "; Secure" : "";
+
 // In memory, because it's an example. A real app stores `connection` with the user record.
 type Session = { pending?: { state: string; verifier: string }; connection?: Connection };
 const sessions = new Map<string, Session>();
@@ -32,7 +36,7 @@ function sessionOf(request: Request) {
   sessions.set(fresh, session);
   return {
     session,
-    headers: new Headers({ "set-cookie": `${COOKIE}=${fresh}; HttpOnly; SameSite=Lax; Path=/` }),
+    headers: new Headers({ "set-cookie": `${COOKIE}=${fresh}; HttpOnly; SameSite=Lax; Path=/${secure}` }),
   };
 }
 
@@ -53,7 +57,7 @@ const server = Bun.serve({
       headers.set("location", to);
       return new Response(null, { status: 302, headers });
     };
-    if (request.method === "POST" && request.headers.get("origin") !== url.origin)
+    if (request.method === "POST" && request.headers.get("origin") !== publicOrigin)
       return new Response(null, { status: 403 });
 
     const ai = (connection: Connection) =>

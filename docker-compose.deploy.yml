@@ -1,0 +1,27 @@
+# Production, for example on Dokploy. Point the domains at the service "aiuth":
+# website 3001, API 3000, example app 3002.
+services:
+  aiuth:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+      args:
+        API_URL: ${API_URL:?}
+    restart: unless-stopped
+    stop_grace_period: 15s
+    mem_limit: 1536m
+    environment:
+      WEB_URL: ${WEB_URL:?}
+      API_URL: ${API_URL:?}
+      TODO_URL: ${TODO_URL:?}
+      COOKIE_DOMAIN: ${COOKIE_DOMAIN:-}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+    volumes:
+      # The database and the generated secrets. Back it up.
+      - aiuth_data:/data
+      # Only root in the container reaches it. The API goes through deploy/docker-guard.mjs.
+      - /var/run/docker.sock:/var/run/docker.sock
+
+volumes:
+  aiuth_data:

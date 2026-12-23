@@ -7,6 +7,8 @@ import type { SandboxDriver, SandboxProcess } from "./types";
 const COMMAND: Record<CliTool, string> = { claude: "claude auth login", codex: "codex login" };
 const SIGN_IN_HOSTS = new Set(["claude.ai", "claude.com", "platform.claude.com", "auth.openai.com"]);
 const MINUTES = 10;
+/** Anyone can start a sign-in, and each one runs a container, so only so many wait at once. */
+const MAX_WAITING = 10;
 
 // The CLI "opens the browser" with this command, which prints the address for us instead.
 const script = (tool: CliTool) => `
@@ -100,6 +102,8 @@ export function createCliLogin(driver: SandboxDriver, cli: Cli, publicUrl: strin
       next: string,
       options?: { callerKey?: string; ephemeralOnCancel?: boolean },
     ): Promise<string> {
+      if (pending.size >= MAX_WAITING)
+        throw new GatewayError(503, "busy", "Too many people are signing in. Try again in a few minutes.");
       const callerKey = options?.callerKey ?? userId;
       const ephemeral = options?.ephemeralOnCancel ?? false;
       const key = cli.keyOf(userId, tool);

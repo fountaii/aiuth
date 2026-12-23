@@ -89,6 +89,12 @@ The secret never goes to the browser. `/v1` refuses the `access_token`, which on
 | `GET /v1/models` | Models of every provider the person connected |
 | `POST /v1/chat/completions` | Chat with streaming and base64 images. The model name picks the provider |
 
+## Deploy it
+
+`docker-compose.deploy.yml` runs the website (3001), API (3000), example app (3002) and MongoDB in one container. Set `WEB_URL`, `API_URL` and `TODO_URL`, plus `COOKIE_DOMAIN=.example.com` when they share a domain. The other secrets are made on the first start and kept in the `aiuth_data` volume with the database, so back it up.
+
+Only root in the container reaches the Docker socket. The API goes through `deploy/docker-guard.mjs`, which only lets it use its own sandbox containers.
+
 ## Check it
 
 ```bash

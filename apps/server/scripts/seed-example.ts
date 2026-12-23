@@ -3,8 +3,8 @@ import { App } from "@oauth/db/models/kit.model";
 
 import { kit } from "../src/services";
 
-const redirectUri = "http://localhost:3002/callback";
-const file = new URL("../../example/.env", import.meta.url);
+const redirectUri = process.env.EXAMPLE_REDIRECT_URI ?? "http://localhost:3002/callback";
+const file = process.env.EXAMPLE_ENV_FILE ?? new URL("../../example/.env", import.meta.url);
 
 // Not a real account, so the example doesn't use up anyone's plan.
 const ownerId = "system";
