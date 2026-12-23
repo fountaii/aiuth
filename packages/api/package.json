@@ -1,0 +1,22 @@
+{
+  "name": "@oauth/api",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "check-types": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@oauth/auth": "workspace:*",
+    "@oauth/db": "workspace:*",
+    "@trpc/client": "catalog:",
+    "@trpc/server": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@oauth/config": "workspace:*",
+    "typescript": "catalog:"
+  }
+}
