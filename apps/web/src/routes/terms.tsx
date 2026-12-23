@@ -26,23 +26,24 @@ function Terms() {
 
         <h2>1. What aiuth does</h2>
         <p>
-          aiuth lets an app offer sign-in with a Claude or Codex account and send requests to that
-          person’s AI account with their approval. The provider’s official command-line tool runs in
-          a container for each person and app.
+          aiuth lets an app offer sign-in with a person’s own AI account, such as Claude or Codex, and
+          send requests to that account with their approval. The provider’s own software runs in
+          a container for each person and app. Providers marked “preview” may not work fully, and
+          the ones marked “retired” no longer get updates from their makers.
         </p>
 
-        <h2>2. No affiliation with Anthropic or OpenAI</h2>
+        <h2>2. No affiliation with the providers</h2>
         <p>
           aiuth is an independent product. It is not affiliated with, endorsed by, sponsored by or
-          certified by Anthropic or OpenAI. Claude, Claude Code, Codex, ChatGPT and their logos are
+          certified by Anthropic, OpenAI or any other provider. The providers’ names and logos are
           trademarks of their respective owners. We use them only to name the service each button
           signs in with.
         </p>
 
         <h2>3. The providers’ own terms</h2>
         <p>
-          Your AI account is governed by your agreement with its provider. Providers may restrict or
-          prohibit using a subscription account through third-party apps, and they may limit,
+          Your AI account is governed by your agreement with its provider, and each one has different
+          rules. Providers may restrict or prohibit using a subscription account through third-party apps, and they may limit,
           suspend or close accounts. Check that your use is allowed before you connect an account or
           offer the button to others. We can’t give you permission on a provider’s behalf.
         </p>

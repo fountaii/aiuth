@@ -3,26 +3,30 @@
 [![CI](https://github.com/fountaii/aiuth/actions/workflows/ci.yml/badge.svg)](https://github.com/fountaii/aiuth/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-c6f27a)](LICENSE)
 
-**Sign in with Claude or Codex**, the way you sign in with Google. Your app gets the person's profile and an OpenAI-compatible API that runs on their own AI account, in one Docker container per user and app.
+**Sign in with Claude, Codex and [30 other AIs](#providers)**, the way you sign in with Google. Your app learns who the person is and gets an OpenAI-compatible API that runs on their own AI account, in a Docker container of their own.
 
 <p>
   <img src="docs/images/sign-in.png" width="49%" alt="The sign-in page of an app called Notepad, with a Claude button and a Codex button">
   <img src="docs/images/codex.png" width="49%" alt="The Codex step, with a one-time code already copied and a button that opens OpenAI in a new window">
 </p>
+<p>
+  <img src="docs/images/providers.png" width="100%" alt="The 32 AI accounts that aiuth signs in with, beside the sign-in sheet of the chosen one">
+</p>
 
 - **Standard OAuth 2.0** with PKCE, so any OAuth library works.
 - **OpenAI-compatible API** with streaming and images. Point the OpenAI SDK at it.
-- **Official tools only.** The sign-in runs in the real Claude Code and Codex, isolated in a container.
+- **Official tools only.** The sign-in runs in each provider's real CLI, such as Claude Code or Codex, isolated in a container with its tools off.
+- **You choose the providers**, app by app. Claude and Codex are on by default.
 - **Console included** to create apps, see connections and charge for plans with Stripe.
 
-[Run it](#run-it) · [Integrate it](#integrate-it) · [Deploy it](#deploy-it) · [Contribute](CONTRIBUTING.md)
+[Run it](#run-it) · [Providers](#providers) · [Integrate it](#integrate-it) · [Deploy it](#deploy-it) · [Contribute](CONTRIBUTING.md)
 
-> aiuth is an independent product. It is not affiliated with, endorsed by or sponsored by Anthropic or OpenAI. Claude, Codex and ChatGPT are trademarks of their respective owners.
+> aiuth is an independent product. It is not affiliated with, endorsed by or sponsored by Anthropic, OpenAI or any other provider it signs in with. Their names and logos are trademarks of their respective owners.
 
 ## Before you launch
 
-- **Provider terms.** Anthropic's [legal page for Claude Code](https://code.claude.com/docs/en/legal-and-compliance) doesn't allow third-party developers to offer Claude.ai login or to route requests through people's Free, Pro or Max credentials. A disclaimer doesn't change that. Get permission, or legal advice, before you offer this to the public.
-- **Remote vs local sign-in.** When `BETTER_AUTH_URL` / `API_URL` is `localhost`, sign-in uses a 1-click loopback redirect. On remote deployments, aiuth automatically switches to Codex device-code authorization (`codex login --device-auth`) and Claude manual code paste (`claude auth login`), so the browser never hits an unreachable `localhost` callback. The provider opens in its own browser window and closes when the sign-in ends.
+- **Provider terms.** Anthropic's [legal page for Claude Code](https://code.claude.com/docs/en/legal-and-compliance) doesn't allow third-party developers to offer Claude.ai login or to route requests through people's Free, Pro or Max credentials. A disclaimer doesn't change that. The other providers have their own rules, and a subscription is often only for the provider's own tools. Read them, and get permission or legal advice, before you offer this to the public.
+- **Remote vs local sign-in.** When `BETTER_AUTH_URL` / `API_URL` is `localhost`, Claude and Codex use a 1-click loopback redirect. On remote deployments, aiuth automatically switches to Codex device-code authorization (`codex login --device-auth`) and Claude manual code paste (`claude auth login`), so the browser never hits an unreachable `localhost` callback. The other providers always work this way. The provider opens in its own browser window and closes when the sign-in ends.
 - **Legal pages.** Set the operator and contact email in `apps/web/src/lib/legal.ts` and have a lawyer review `/terms` and `/privacy`.
 
 ## Run it
@@ -46,6 +50,72 @@ bun run dev
 
 The settings are described in `apps/server/.env.schema`. The console's own sign-in uses aiuth too, so it needs `SANDBOX_DRIVER=docker`, which `setup` turns on. The server in `docker-compose.yml` has the sandbox off, so nobody can sign in there.
 
+## Providers
+
+Claude and Codex are always on. To offer others, list their names in `SANDBOX_PROVIDERS` in `apps/server/.env`, build their images and restart the server:
+
+```bash
+SANDBOX_PROVIDERS=grok,kimi,copilot
+```
+
+```bash
+bun run sandbox:build        # one image for each, from 300 MB to 1.6 GB
+bun run provider:check grok  # optional: signs in with your own account and tries it
+```
+
+Then choose which ones each app offers, in its settings in the console. The console's own sign-in and the Notepad example stay with Claude and Codex.
+
+**From AI companies**
+
+| Provider | Name | CLI | Account | How people sign in |
+| --- | --- | --- | --- | --- |
+| Claude | `claude` | [Claude Code](https://claude.com/claude-code) | Claude | Approve on the provider's page |
+| Codex | `codex` | [Codex CLI](https://openai.com/codex) | ChatGPT | Approve on the provider's page |
+| Antigravity | `antigravity` | [Antigravity CLI](https://antigravity.google) | Google | Approve, then paste a code |
+| GitHub Copilot | `copilot` | [GitHub Copilot CLI](https://github.com/features/copilot/cli) | GitHub | One-time code |
+| Grok | `grok` | [Grok Build](https://x.ai) | xAI | One-time code |
+| Kimi | `kimi` | [Kimi Code CLI](https://www.kimi.ai/code) | Kimi | One-time code |
+| Qwen | `qwen` | [Qwen Code](https://github.com/QwenLM/qwen-code) | Alibaba Cloud | Paste an API key |
+| MiniMax | `minimax` | [MiniMax Code](https://www.minimax.io) | MiniMax | One-time code |
+| MiMo | `mimo` | [MiMo Code](https://platform.xiaomimimo.com) | Xiaomi MiMo | Approve, then paste a code |
+| Mistral | `mistral` | [Mistral Vibe](https://mistral.ai/products/vibe) | Mistral | Paste an API key |
+| CodeBuddy | `codebuddy` | [CodeBuddy Code](https://www.codebuddy.ai) | CodeBuddy | Approve on the provider's page |
+| Kiro (preview) | `kiro` | [Kiro CLI](https://kiro.dev) | AWS Builder ID | One-time code |
+| Qoder (preview) | `qoder` | [Qoder CLI](https://qoder.com) | Qoder | Approve on the provider's page |
+| Devin (preview) | `devin` | [Devin CLI](https://devin.ai) | Devin | Approve, then paste a code |
+| Factory (preview) | `droid` | [Factory Droid](https://factory.ai) | Factory | One-time code |
+| Augment (preview) | `auggie` | [Auggie CLI](https://www.augmentcode.com) | Augment | Approve, then paste a code |
+| Amp (preview) | `amp` | [Amp CLI](https://ampcode.com) | Amp | One-time code |
+| DeepSeek | `deepseek` | [DeepSeek Harness](https://www.deepseek.com) | DeepSeek | Paste an API key |
+
+**Open source tools that work with many models**
+
+| Provider | Name | CLI | Account | How people sign in |
+| --- | --- | --- | --- | --- |
+| OpenCode | `opencode` | [OpenCode](https://opencode.ai) | OpenCode | One-time code |
+| Cline | `cline` | [Cline CLI](https://cline.bot) | Cline | One-time code |
+| Crush | `crush` | [Crush](https://charm.land) | Charm Hyper | One-time code |
+| Hermes | `hermes` | [Hermes Agent](https://nousresearch.com) | Nous Portal | One-time code |
+| Ollama (preview) | `ollama` | [Ollama](https://ollama.com) | Ollama | Approve on the provider's page |
+| Pi | `pi` | [Pi](https://pi.dev) | OpenRouter | Paste an API key |
+| Goose | `goose` | [Goose](https://goose-docs.ai) | OpenRouter | Paste an API key |
+| LLM | `llm` | [LLM](https://llm.datasette.io) | OpenRouter | Paste an API key |
+| OpenClaw | `openclaw` | [OpenClaw](https://openclaw.ai) | OpenRouter | Paste an API key |
+| OpenHands | `openhands` | [OpenHands Agent Canvas](https://openhands.dev) | OpenRouter | Paste an API key |
+| Aider | `aider` | [Aider](https://aider.chat) | OpenRouter | Paste an API key |
+| Continue (retired) | `continue` | [Continue CLI](https://continue.dev) | OpenRouter | Paste an API key |
+| Roo Code (retired) | `roo` | [Roo Code CLI](https://roocode.com) | OpenRouter | Paste an API key |
+| Plandex (retired) | `plandex` | [Plandex](https://plandex.ai) | OpenRouter | Paste an API key |
+
+Know this before you turn one on:
+
+- **What was tested.** The sign-in of every provider was tested up to its own page, without an account. Every CLI except the ones marked *preview* also held a conversation with a pretend model, while an app tried to make it read files and run commands. No new provider was tested with a real account yet: run `bun run provider:check <name>` with yours first.
+- **Email isn't proof.** Only Claude and Codex prove whose email it is. For the others `email_verified` is `false`, so never match accounts by email. To add one of them to a user who already signed in, send that user's `connection_id` to `/oauth/authorize`.
+- **Text only.** The other providers answer with text. They don't take images.
+- **Retired.** Continue, Roo Code and Plandex were discontinued by their makers and get no more fixes. What runs here is their last version, with an OpenRouter key.
+- **Not always the CLI.** Aider runs through its own Python package. OpenHands Agent Canvas and Plandex run their own servers inside the person's sandbox, closed to everyone else. Agent Canvas runs without its web page.
+- **Memory.** Each connected person gets a sandbox of up to 1 GB, or 2 GB with OpenHands Agent Canvas.
+
 ## Integrate it
 
 1. Create an app in the console with its redirect address, then add the buttons:
@@ -53,6 +123,8 @@ The settings are described in `apps/server/.env.schema`. The console's own sign-
    ```html
    <a href="http://localhost:3000/oauth/authorize?client_id=app_...&provider=claude&state=RANDOM">Sign in with Claude</a>
    <a href="http://localhost:3000/oauth/authorize?client_id=app_...&provider=codex&state=RANDOM">Sign in with Codex</a>
+   <!-- without provider, people choose -->
+   <a href="http://localhost:3000/oauth/authorize?client_id=app_...&state=RANDOM">Connect my AI</a>
    ```
 
 2. The person approves and returns to `redirect_uri?code=...&state=...`. Check `state`, then trade the code on your server within 5 minutes:
@@ -63,7 +135,7 @@ The settings are described in `apps/server/.env.schema`. The console's own sign-
      -d grant_type=authorization_code -d code=...
    ```
 
-   The answer has `access_token`, `connection_id`, `providers` and `user` with `id`, `email`, `name`, `username` and `plan`. Save `connection_id` with your user.
+   The answer has `access_token`, `connection_id`, `providers` and `user` with `id`, `email`, `email_verified`, `name`, `username` and `plan`. Save `connection_id` with your user.
 
 3. Call the person's AI from your server, with your client secret:
 
@@ -82,16 +154,16 @@ The secret never goes to the browser. `/v1` refuses the `access_token`, which on
 | Address | What it does |
 | --- | --- |
 | `GET /.well-known/oauth-authorization-server` | Lets OAuth libraries find the other addresses |
-| `GET /oauth/authorize` | Starts the sign-in. Takes `client_id`, `redirect_uri`, `state`, `code_challenge` (S256) and `provider` |
+| `GET /oauth/authorize` | Starts the sign-in. Takes `client_id`, `redirect_uri`, `state`, `code_challenge` (S256), `provider` and `connection_id` |
 | `POST /oauth/token` | Trades the code. Client secret by HTTP Basic or in the body |
 | `GET /oauth/userinfo` | Profile, with the `access_token` |
 | `POST /oauth/revoke` | Signs out one `provider`, or everything, and deletes the container |
 | `GET /v1/models` | Models of every provider the person connected |
-| `POST /v1/chat/completions` | Chat with streaming and base64 images. The model name picks the provider |
+| `POST /v1/chat/completions` | Chat with streaming, and base64 images with Claude and Codex. The model picks the provider, or write `provider/model` |
 
 ## Deploy it
 
-`docker-compose.deploy.yml` runs the website (3001), API (3000), example app (3002) and MongoDB in one container. Set `WEB_URL`, `API_URL` and `TODO_URL`, plus `COOKIE_DOMAIN=.example.com` when they share a domain. The other secrets are made on the first start and kept in the `aiuth_data` volume with the database, so back it up.
+`docker-compose.deploy.yml` runs the website (3001), API (3000), example app (3002) and MongoDB in one container. Set `WEB_URL`, `API_URL` and `TODO_URL`, plus `COOKIE_DOMAIN=.example.com` when they share a domain. The other secrets are made on the first start and kept in the `aiuth_data` volume with the database, so back it up. Set `SANDBOX_PROVIDERS` to offer more [providers](#providers): their images are built after the first start, which takes a few minutes for each.
 
 Only root in the container reaches the Docker socket. The API goes through `deploy/docker-guard.mjs`, which only lets it use its own sandbox containers.
 
@@ -139,4 +211,4 @@ bun run build
 
 ## License
 
-[MIT](LICENSE). The bundled fonts have their own licenses in `apps/web/public/fonts`. The provider marks belong to Anthropic and OpenAI.
+[MIT](LICENSE). The bundled fonts have their own licenses in `apps/web/public/fonts`. The provider marks come from [Lobe Icons](https://github.com/lobehub/lobe-icons) and belong to their owners.

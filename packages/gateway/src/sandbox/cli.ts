@@ -1,5 +1,8 @@
+import type { ProviderId } from "../catalog";
 import { GatewayError } from "../errors";
 import { randomToken, sha256 } from "../vault";
+import { agentOutput } from "./agent-run";
+import { AGENTS, type AgentId, isAgent } from "./agents";
 import type { SandboxDriver, SandboxProcess } from "./types";
 
 export type CliTool = "claude" | "codex";
@@ -44,13 +47,15 @@ const clamp = (value: number, max: number) =>
   Math.min(max, Math.max(2, Math.floor(Number(value)) || 2));
 
 export function createCli(driver: SandboxDriver, idleMinutes: number) {
-  // One container per owner/connection holds every CLI (Claude, Codex, etc.) side by side.
-  const keyOf = (ownerId: string, _tool?: CliTool) => `box-${sha256(ownerId).slice(0, 24)}`;
+  // Claude and Codex share one container per connection. Every other CLI has an image, and so a
+  // container, of its own.
+  const keyOf = (ownerId: string, tool?: ProviderId) =>
+    `box-${sha256(tool && isAgent(tool) ? `${ownerId}:${tool}` : ownerId).slice(0, 24)}`;
   const inUse = new Map<string, number>();
   const idle = new Map<string, ReturnType<typeof setTimeout>>();
 
   /** Keeps the sandbox running until the returned function is called. */
-  async function hold(key: string) {
+  async function hold(key: string, tool?: ProviderId) {
     clearTimeout(idle.get(key));
     inUse.set(key, (inUse.get(key) ?? 0) + 1);
     let released = false;
@@ -68,7 +73,7 @@ export function createCli(driver: SandboxDriver, idleMinutes: number) {
       idle.set(key, timer);
     };
     try {
-      await driver.ensure(key);
+      await driver.ensure(key, tool && isAgent(tool) ? tool : undefined);
     } catch (error) {
       release();
       console.error("sandbox failed to start:", error);
@@ -133,6 +138,35 @@ export function createCli(driver: SandboxDriver, idleMinutes: number) {
         release();
         throw error;
       }
+    },
+
+    /** Signs one of the other CLIs out and deletes its sandbox. The provider may be unreachable. */
+    async removeAgent(ownerId: string, id: AgentId) {
+      const key = keyOf(ownerId, id);
+      if (driver.exists && !(await driver.exists(key))) return;
+      try {
+        const release = await hold(key, id);
+        await agentOutput(driver, key, id, `timeout 10 sh -c '${AGENTS[id].signOut}'`).finally(release);
+      } catch (error) {
+        console.error(`${id} sign-out failed:`, error);
+      }
+      clearTimeout(idle.get(key));
+      idle.delete(key);
+      await driver.remove(key);
+    },
+
+    /** Gives a finished sign-in to its connection, in place of the login that was there before. */
+    async promoteAgent(fromOwnerId: string, toOwnerId: string, id: AgentId): Promise<string> {
+      const fromKey = keyOf(fromOwnerId, id);
+      const toKey = keyOf(toOwnerId, id);
+      if (fromKey === toKey || !driver.rename) return fromKey;
+      for (const key of [fromKey, toKey]) {
+        clearTimeout(idle.get(key));
+        idle.delete(key);
+      }
+      await driver.remove(toKey);
+      await driver.rename(fromKey, toKey);
+      return toKey;
     },
 
     /** Signs out just one CLI tool while keeping the shared sandbox alive for other tools. */

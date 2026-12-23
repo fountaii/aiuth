@@ -14,6 +14,7 @@ import {
   type ProviderId,
   cancelConnectFlow,
   explain,
+  isProviderId,
   lastProvider,
   pollConnectStatus,
   startConnectFlow,
@@ -25,8 +26,11 @@ const text = z.coerce.string().optional().catch(undefined);
 
 type RemoteStep = {
   provider: ProviderId;
-  step: Extract<ConnectStep, { kind: "code" | "device" }>;
+  step: Exclude<ConnectStep, { kind: "redirect" }>;
 };
+
+/** More than this, and full buttons would push everything else off the page. */
+const FEW = 5;
 
 export const Route = createFileRoute("/connect")({
   validateSearch: z.object({
@@ -155,14 +159,14 @@ function Connect() {
   // Supports direct buttons like `/connect?client_id=app_...&provider=claude`.
   useEffect(() => {
     if (autoStarted.current || search.error || !search.provider || !info.data) return;
-    if (!info.data.providers.includes(search.provider as ProviderId)) return;
+    if (!isProviderId(search.provider) || !info.data.providers.includes(search.provider)) return;
     autoStarted.current = true;
-    void launch(search.provider as ProviderId);
+    void launch(search.provider);
   }, [info.data, search.provider, search.error]);
 
-  // Polls the server while the person finishes Codex device-code approval in the other window.
+  // Asks the server while the person approves in the other window.
   useEffect(() => {
-    if (remote?.step.kind !== "device" || deviceError) return;
+    if ((remote?.step.kind !== "device" && remote?.step.kind !== "link") || deviceError) return;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const tick = async () => {
@@ -187,9 +191,9 @@ function Connect() {
     };
   }, [remote, deviceError]);
 
-  // Refocus the paste box when returning from Claude's page so Ctrl+V works right away.
+  // Refocus the paste box when returning from the provider's page so Ctrl+V works right away.
   useEffect(() => {
-    if (remote?.step.kind !== "code" || !opened) return;
+    if ((remote?.step.kind !== "code" && remote?.step.kind !== "key") || !opened) return;
     const onFocus = () => codeInputRef.current?.focus();
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
@@ -197,10 +201,14 @@ function Connect() {
 
   const handleSubmitCode = async (event: FormEvent) => {
     event.preventDefault();
-    if (!remote || remote.step.kind !== "code" || submitting || codeExpired) return;
+    if (!remote || submitting || codeExpired) return;
     const value = codeInput.trim();
     if (!value) {
-      setCodeError("Paste the code shown on Claude's page.");
+      setCodeError(
+        remote.step.kind === "key"
+          ? "Paste your API key."
+          : `Paste the code shown on ${PROVIDERS[remote.provider].name}’s page.`,
+      );
       return;
     }
     setSubmitting(true);
@@ -265,10 +273,17 @@ function Connect() {
 
   if (remote) {
     const { provider, step } = remote;
-    const { name, vendor } = PROVIDERS[provider];
+    const { name, vendor, account } = PROVIDERS[provider];
+    const key = "key" in PROVIDERS[provider] ? (PROVIDERS[provider] as { key: { from: string; hint: string } }).key : undefined;
     const isDevice = step.kind === "device";
+    const isKey = step.kind === "key";
     // What people read at the top of the page that opens.
-    const site = isDevice ? vendor : name;
+    const site = key?.from ?? (provider === "codex" ? vendor : provider === "claude" ? name : account);
+    const openLabel = isKey
+      ? `Create a key at ${site}`
+      : isDevice && !copied
+        ? `Copy code and open ${site}`
+        : `Open ${site}`;
     const openLink = (
       <a
         href={step.url}
@@ -279,14 +294,20 @@ function Connect() {
       >
         {!opened && <ProviderLogo id={provider} />}
         <span className={opened ? undefined : "provider-name"}>
-          {opened
-            ? `Open ${site} again`
-            : isDevice && !copied
-              ? `Copy code and open ${site}`
-              : `Open ${site}`}
+          {opened ? `Open ${site} again` : openLabel}
         </span>
         <AppWindow size={18} aria-hidden="true" />
       </a>
+    );
+    const failed = deviceError && (
+      <>
+        <p className="msg bad" role="alert">
+          {deviceError}
+        </p>
+        <button type="button" className="btn" onClick={() => void launch(provider)}>
+          {isDevice ? "Get a new code" : "Get a new link"}
+        </button>
+      </>
     );
     return (
       <ConnectShell
@@ -298,6 +319,7 @@ function Connect() {
         <h1>Sign in with {name}</h1>
         <p className="connect-to">
           to continue to <b>{appName}</b>
+          {isKey && ` with your ${account} account`}
         </p>
         {step.kind === "device" ? (
           <div className="connect-steps">
@@ -311,22 +333,26 @@ function Connect() {
                 <span aria-live="polite">{copied ? "Copied" : "Copy code"}</span>
               </button>
             </div>
-            {deviceError ? (
-              <>
-                <p className="msg bad" role="alert">
-                  {deviceError}
-                </p>
-                <button type="button" className="btn" onClick={() => void launch(provider)}>
-                  Get a new code
-                </button>
-              </>
-            ) : (
+            {failed || (
               <>
                 {openLink}
                 <p className="fine" role="status">
                   {opened
-                    ? `Waiting for your approval. Paste the code in ${vendor}’s window and this page continues by itself.`
-                    : `Paste the code in the window that opens. Only use it if you started this sign-in from ${appName}.`}
+                    ? `Waiting for your approval. Paste the code in ${site}’s window, or check that it shows the same one, and this page continues by itself.`
+                    : `The window that opens asks for this code, or shows it. Only use it if you started this sign-in from ${appName}.`}
+                </p>
+              </>
+            )}
+          </div>
+        ) : step.kind === "link" ? (
+          <div className="connect-steps">
+            {failed || (
+              <>
+                {openLink}
+                <p className="fine" role="status">
+                  {opened
+                    ? `Waiting for your approval in ${site}’s window. This page continues by itself.`
+                    : `Sign in and approve in the window that opens. Only do it if you started this sign-in from ${appName}.`}
                 </p>
               </>
             )}
@@ -335,12 +361,12 @@ function Connect() {
           <div className="connect-steps">
             {!codeExpired && openLink}
             <form onSubmit={(event) => void handleSubmitCode(event)}>
-              <label className="field" htmlFor="claude-auth-code">
-                <span>Code from {site}</span>
+              <label className="field" htmlFor="provider-code">
+                <span>{isKey ? `Your ${account} API key` : `Code from ${site}`}</span>
                 <input
-                  id="claude-auth-code"
+                  id="provider-code"
                   ref={codeInputRef}
-                  type="text"
+                  type={isKey ? "password" : "text"}
                   value={codeInput}
                   onChange={(event) => {
                     setCodeInput(event.target.value);
@@ -353,22 +379,36 @@ function Connect() {
                   spellCheck={false}
                   disabled={submitting || codeExpired}
                   aria-invalid={Boolean(codeError)}
-                  aria-describedby="claude-auth-help"
+                  aria-describedby="provider-code-help"
                 />
               </label>
               {codeError ? (
-                <p className="msg bad" role="alert" id="claude-auth-help">
+                <p className="msg bad" role="alert" id="provider-code-help">
                   {codeError}
                 </p>
               ) : (
-                <p className="fine" id="claude-auth-help">
-                  In the window that opens, choose Authorize and then Copy Code. Paste all of it,
-                  including the <code>#</code> in the middle.
+                <p className="fine" id="provider-code-help">
+                  {key ? (
+                    <>
+                      {key.hint}. It stays in your private container, and {appName} never sees it.
+                      What the app uses counts toward that account.
+                    </>
+                  ) : provider === "claude" ? (
+                    <>
+                      In the window that opens, choose Authorize and then Copy Code. Paste all of it,
+                      including the <code>#</code> in the middle.
+                    </>
+                  ) : (
+                    <>
+                      Approve in the window that opens. It ends with a code: copy all of it and paste
+                      it here.
+                    </>
+                  )}
                 </p>
               )}
               {codeExpired ? (
                 <button type="button" className="btn" onClick={() => void launch(provider)}>
-                  Get a new link
+                  {isKey ? "Start again" : "Get a new link"}
                 </button>
               ) : (
                 <button
@@ -376,7 +416,7 @@ function Connect() {
                   className={opened || codeInput ? "btn" : "btn ghost"}
                   disabled={submitting || !codeInput.trim()}
                 >
-                  {submitting ? "Verifying code…" : "Continue"}
+                  {submitting ? (isKey ? "Checking the key…" : "Verifying code…") : "Continue"}
                 </button>
               )}
             </form>
@@ -399,8 +439,12 @@ function Connect() {
     );
   }
 
+  const many = providers.length > FEW;
+  // The one this person used is the one they want again.
+  const ordered = [...providers].sort((a, b) => Number(b === last) - Number(a === last));
+
   return (
-    <ConnectShell appName={appName} providers={providers}>
+    <ConnectShell appName={appName} providers={ordered}>
       <h1>Sign in to {appName}</h1>
       <p className="connect-to">
         with your own AI account, then return to <b>{returnsTo}</b>
@@ -416,11 +460,12 @@ function Connect() {
             No provider is available right now. Try again later.
           </p>
         ) : (
-          <div className="providers">
-            {providers.map((id) => (
+          <div className={many ? "providers is-many" : "providers"}>
+            {(many ? ordered : providers).map((id, index) => (
               <ProviderButton
                 key={id}
                 id={id}
+                short={many && !(index === 0 && last === id)}
                 lastUsed={last === id}
                 tag={connectedProviders.includes(id) ? "Connected" : undefined}
                 disabled={Boolean(busy)}
@@ -440,7 +485,7 @@ function Connect() {
                 {connectedProviders.length > 0
                   ? `Already connected: ${connectedProviders
                       .map((id) => PROVIDERS[id].name)
-                      .join(", ")}. The new provider joins the same private container.`
+                      .join(", ")}. The new provider joins the same connection.`
                   : `${appName} will get your name, email and plan, and can send requests to your AI account. They count toward your own usage limits.`}
               </p>
               <p>

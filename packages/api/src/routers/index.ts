@@ -1,4 +1,5 @@
 import { GatewayError } from "@oauth/gateway";
+import { PROVIDER_IDS, type ProviderId } from "@oauth/gateway/catalog";
 import { TRPCError } from "@trpc/server";
 import z from "zod";
 
@@ -29,7 +30,7 @@ const publicProcedure = basePublic.use(({ next }) => mapGatewayError(next));
 const protectedProcedure = baseProtected.use(({ next }) => mapGatewayError(next));
 
 const id = z.string().regex(/^[a-f\d]{24}$/);
-const providerEnum = z.enum(["claude", "codex"]);
+const providers = z.array(z.enum(PROVIDER_IDS)).min(1).max(PROVIDER_IDS.length).optional();
 const authorize = z.object({
   clientId: z.string().max(200),
   redirectUri: z.string().max(2000).optional(),
@@ -63,7 +64,7 @@ export const appRouter = router({
         z.object({
           name: z.string().trim().min(2).max(60),
           redirectUris: z.array(z.string().max(500)).min(1).max(10),
-          providers: z.array(providerEnum).min(1).max(2).optional(),
+          providers,
         }),
       )
       .mutation(({ ctx, input }) => ctx.kit.createApp(ctx.session.user.id, input)),
@@ -73,7 +74,7 @@ export const appRouter = router({
           id,
           name: z.string().trim().min(2).max(60).optional(),
           redirectUris: z.array(z.string().max(500)).min(1).max(10).optional(),
-          providers: z.array(providerEnum).min(1).max(2).optional(),
+          providers,
         }),
       )
       .mutation(async ({ ctx, input: { id: appId, ...patch } }) => {
@@ -104,7 +105,7 @@ export const appRouter = router({
         name: grant.name,
         username: grant.username,
         plan: grant.plan,
-        provider: grant.provider as "claude" | "codex",
+        provider: grant.provider as ProviderId,
         dedicatedSandbox: grant.dedicatedSandbox,
         requests: grant.requests,
         tokens: grant.inputTokens + grant.outputTokens,
@@ -144,7 +145,7 @@ export const appRouter = router({
     }),
   }),
 
-  // Public: end-users sign in with Claude or Codex directly here without an aiuth account.
+  // Public: an app's users sign in here, without an aiuth account.
   connect: router({
     info: publicProcedure.input(authorize).query(async ({ ctx, input }) => {
       const { app, redirectUri, providers, connectedProviders } =

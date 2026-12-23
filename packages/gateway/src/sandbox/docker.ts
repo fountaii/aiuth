@@ -1,6 +1,7 @@
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 
+import { AGENTS, type AgentId, agentImage } from "./agents";
 import type { SandboxDriver } from "./types";
 
 const run = promisify(execFile);
@@ -44,29 +45,39 @@ export function dockerDriver(options: {
       throw error;
     }));
 
+  const starting = new Map<string, Promise<void>>();
+  const start = async (key: string, agent?: AgentId) => {
+    await ensureNetwork();
+    const name = nameOf(key);
+    const running = await inspect(name, "{{.State.Running}}");
+    if (running === "true") return;
+    if (running === "false") {
+      await docker("start", name);
+      return;
+    }
+    const proxy = `http://${EGRESS}:3128`;
+    await docker(
+      ...["run", "-d", "--init", "--name", name, "--network", NETWORK],
+      ...["--label", "agent-login=sandbox", "--cap-drop", "ALL"],
+      ...["--security-opt", "no-new-privileges", "--pids-limit", "256"],
+      ...["--memory", (agent && AGENTS[agent].memory) || "1g", "--cpus", "1"],
+      ...["HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"].flatMap((variable) => [
+        "-e",
+        `${variable}=${proxy}`,
+      ]),
+      agent ? agentImage(options.image, agent) : options.image,
+    );
+  };
+
   return {
     name: "docker",
-    async ensure(key) {
-      await ensureNetwork();
-      const name = nameOf(key);
-      const running = await inspect(name, "{{.State.Running}}");
-      if (running === "true") return;
-      if (running === "false") {
-        await docker("start", name);
-        return;
-      }
-      const proxy = `http://${EGRESS}:3128`;
-      await docker(
-        ...["run", "-d", "--init", "--name", name, "--network", NETWORK],
-        ...["--label", "agent-login=sandbox", "--cap-drop", "ALL"],
-        ...["--security-opt", "no-new-privileges", "--pids-limit", "256"],
-        ...["--memory", "1g", "--cpus", "1"],
-        ...["HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"].flatMap((variable) => [
-          "-e",
-          `${variable}=${proxy}`,
-        ]),
-        options.image,
-      );
+    // Two requests can need the same sandbox at once, and only one of them can create it.
+    ensure(key, agent) {
+      const known = starting.get(key);
+      if (known) return known;
+      const started = start(key, agent).finally(() => starting.delete(key));
+      starting.set(key, started);
+      return started;
     },
     async exec(key, command, env = {}) {
       // `-e NAME` without a value reads it from this process, so secrets stay out of the arguments.

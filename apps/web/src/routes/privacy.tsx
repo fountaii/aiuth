@@ -52,7 +52,8 @@ function Privacy() {
           </li>
           <li>
             <strong>Provider sign-in:</strong> it stays in a container that belongs only to you and
-            that app. The app and its developer don’t receive it.
+            that app. The app and its developer don’t receive it. Some providers take an API key that
+            you paste instead: it passes through aiuth to that container and is kept only there.
           </li>
           <li>
             <strong>Usage:</strong> how many requests and tokens the app used, and when it last used
@@ -77,8 +78,10 @@ function Privacy() {
         <ul>
           <li>The app you sign in to, as described above.</li>
           <li>
-            Anthropic or OpenAI, depending on the account you use. Their own privacy policies apply.
-            aiuth is not affiliated with either of them.
+            The provider you choose on the sign-in page, such as Anthropic or OpenAI. Its own privacy
+            policy applies, and so does the law of the country it works from. Some tools, such as
+            Goose, answer through another company, which the sign-in page names. aiuth is not
+            affiliated with any of them.
           </li>
           <li>Stripe, if you buy a plan.</li>
           <li>The companies that host our servers, and authorities when the law requires it.</li>
@@ -102,7 +105,8 @@ function Privacy() {
           <li>
             An app’s access ends 90 days after you last signed in. Your profile and container stay
             until you sign out of the app, or you, the app or we remove the connection. Then we
-            delete the container and the provider sign-in in it.
+            delete the container and the provider sign-in in it. An API key keeps working at its
+            provider until you delete it there.
           </li>
           <li>
             Console accounts stay until you ask us to delete them. We may keep billing records for as

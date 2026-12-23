@@ -1,5 +1,7 @@
 import type { Readable, Writable } from "node:stream";
 
+import type { AgentId } from "./agents";
+
 export type SandboxProcess = {
   stdin: Writable;
   stdout: Readable;
@@ -11,8 +13,8 @@ export type SandboxProcess = {
 
 export interface SandboxDriver {
   name: string;
-  /** Creates or starts the sandbox. Safe to call every time. */
-  ensure(key: string): Promise<void>;
+  /** Creates or starts the sandbox, with Claude and Codex or with another CLI. Safe to repeat. */
+  ensure(key: string, agent?: AgentId): Promise<void>;
   exec(key: string, command: string[], env?: Record<string, string>): Promise<SandboxProcess>;
   stop(key: string): Promise<void>;
   remove(key: string): Promise<void>;

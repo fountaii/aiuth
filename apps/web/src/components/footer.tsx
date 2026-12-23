@@ -4,8 +4,9 @@ import { GITHUB_URL, LICENSE_URL } from "@/lib/site";
 
 export const Disclaimer = () => (
   <>
-    aiuth is an independent product. It is not affiliated with, endorsed by or sponsored by Anthropic
-    or OpenAI. Claude, Codex and ChatGPT are trademarks of their respective owners.
+    aiuth is an independent product. It is not affiliated with, endorsed by or sponsored by
+    Anthropic, OpenAI or any other provider it signs in with. Their names and logos are trademarks of
+    their respective owners.
   </>
 );
 

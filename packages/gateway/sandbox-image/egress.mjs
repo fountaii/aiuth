@@ -3,6 +3,13 @@ import http from "node:http";
 import net from "node:net";
 
 const allowed = new Set((process.env.ALLOW ?? "").split(",").filter(Boolean));
+/** `*.example.com:443` covers every subdomain of example.com, but not example.com itself. */
+const isAllowed = (target) => {
+  if (allowed.has(target)) return true;
+  for (let dot = target.indexOf("."); dot > 0; dot = target.indexOf(".", dot + 1))
+    if (allowed.has(`*${target.slice(dot)}`)) return true;
+  return false;
+};
 const log = (verdict, target) => console.log(`${new Date().toISOString()} ${verdict} ${target}`);
 
 const server = http.createServer((req, res) => {
@@ -14,7 +21,7 @@ const server = http.createServer((req, res) => {
     return;
   }
   const target = `${url.hostname}:${url.port || 80}`;
-  if (url.protocol !== "http:" || !allowed.has(target)) {
+  if (url.protocol !== "http:" || !isAllowed(target)) {
     log("deny", target);
     res.writeHead(403).end("Blocked by the sandbox network policy\n");
     return;
@@ -31,7 +38,7 @@ const server = http.createServer((req, res) => {
 
 server.on("connect", (req, socket, head) => {
   socket.on("error", () => {});
-  if (!allowed.has(req.url)) {
+  if (!isAllowed(req.url)) {
     log("deny", req.url);
     socket.end("HTTP/1.1 403 Forbidden\r\n\r\n");
     return;

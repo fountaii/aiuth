@@ -4,9 +4,12 @@ import { createDb } from "@oauth/db";
 import { Code, Grant, ProviderAccount } from "@oauth/db/models/kit.model";
 import mongoose from "mongoose";
 
+import type { ChatRequest } from "../src/chat";
 import { createKit, type KitConfig } from "../src/index";
 import type { Provider, ProviderId } from "../src/providers/types";
 import { isLoopbackUrl, normalizePastedCode } from "../src/sandbox/cli-login";
+import { agentError, agentPrompt } from "../src/sandbox/agent-run";
+import { findPage, readable } from "../src/sandbox/agent-sign-in";
 import type { SandboxDriver } from "../src/sandbox/types";
 import { createVault, randomToken, sha256 } from "../src/vault";
 
@@ -52,6 +55,9 @@ afterAll(async () => {
   await mongoose.connection.dropDatabase();
   await mongoose.disconnect();
 });
+
+const boxOf = (owner: string, id: ProviderId) =>
+  `box-${sha256(id === "claude" || id === "codex" ? owner : `${owner}:${id}`).slice(0, 24)}`;
 
 function createHarness(limits?: KitConfig["limits"]) {
   const containers = new Set<string>();
@@ -105,7 +111,7 @@ function createHarness(limits?: KitConfig["limits"]) {
   const fakeProvider = (id: ProviderId, modelId: string): Provider => ({
     id,
     async start({ state, userId }) {
-      containers.add(`box-${sha256(userId).slice(0, 24)}`);
+      containers.add(boxOf(userId, id));
       return {
         url: `${config.publicUrl}/providers/${id}/callback?${new URLSearchParams({ state, code: "cli" })}`,
         secrets: { verifier: "", nonce: "", expectedSubject: userId },
@@ -124,7 +130,7 @@ function createHarness(limits?: KitConfig["limits"]) {
           plan: nextIdentity.plan,
         },
         tokens: {
-          accessToken: `box-${sha256(staging).slice(0, 24)}`,
+          accessToken: boxOf(staging, id),
           expiresAt: new Date("2100-01-01"),
           scopes: [],
         },
@@ -152,6 +158,7 @@ function createHarness(limits?: KitConfig["limits"]) {
     providers: {
       claude: fakeProvider("claude", "claude-sonnet-5-6"),
       codex: fakeProvider("codex", "gpt-6-luna"),
+      grok: fakeProvider("grok", "grok-4.6"),
     },
   });
 
@@ -216,6 +223,7 @@ describe("Sign in with Claude & Codex", () => {
       id: issued.connection_id,
       provider_user_id: "org_ana",
       email: "ana@example.com",
+      email_verified: true,
       name: "Ana Silva",
       username: "ana",
       plan: "pro",
@@ -468,6 +476,116 @@ describe("Sign in with Claude & Codex", () => {
     expect(
       await fails(kit.startConnect({ clientId: newer.clientId }, "claude", `/connect?client_id=${newer.clientId}`)),
     ).toMatchObject({ status: 402, code: "app_paused" });
+  });
+
+  test("the other providers are only offered by an app that chose them", async () => {
+    const { kit } = createHarness();
+    const app = await kit.createApp("dev-1", { name: "Default", redirectUris: [redirectUri] });
+    expect((await kit.checkAuthorize({ clientId: app.clientId })).providers).toEqual(["claude", "codex"]);
+    expect(
+      await fails(kit.startConnect({ clientId: app.clientId }, "grok", `/connect?client_id=${app.clientId}`)),
+    ).toMatchObject({ status: 400, code: "provider_not_allowed" });
+
+    await kit.updateApp("dev-1", app.id, { providers: ["grok", "claude"] });
+    expect((await kit.checkAuthorize({ clientId: app.clientId })).providers).toEqual(["claude", "grok"]);
+    // Kimi exists, but this installation doesn't have it.
+    for (const providers of [["kimi"], ["made-up"]])
+      expect(await fails(kit.updateApp("dev-1", app.id, { providers }))).toMatchObject({ code: "invalid_provider" });
+  });
+
+  test("an email that a provider doesn't prove never opens someone else's connection", async () => {
+    const { kit, containers, signIn } = createHarness();
+    const app = await kit.createApp("dev-1", {
+      name: "Notepad",
+      redirectUris: [redirectUri],
+      providers: ["claude", "codex", "grok"],
+    });
+    const ana = await (await signIn(app, "claude", { pkce: true })).exchange();
+    // Someone made an account with Ana's email at a provider that didn't check it.
+    const other = await (
+      await signIn(app, "grok", { pkce: true, identity: { subject: "user_mallory", email: "ana@example.com" } })
+    ).exchange();
+    expect(other.connection_id).not.toBe(ana.connection_id);
+    expect(other.providers).toEqual(["grok"]);
+    expect(other.user.email_verified).toBe(false);
+    expect(await kit.getUserInfo({ authorization: `Bearer ${other.access_token}` })).toMatchObject({
+      email: "ana@example.com",
+      email_verified: false,
+    });
+    const theirs = { authorization: `Bearer ${app.clientSecret}`, connection: other.connection_id };
+    expect((await kit.listModels(theirs)).data.map((model) => model.id)).toEqual(["grok-4.6"]);
+
+    // The same person comes back to the same connection, and only then is it theirs.
+    const again = await (await signIn(app, "grok", { pkce: true })).exchange();
+    expect(again.connection_id).toBe(other.connection_id);
+    expect(containers.size).toBe(2);
+  });
+
+  test("another provider joins a connection in a sandbox of its own, and leaves without touching the rest", async () => {
+    const { kit, containers, ops, signIn } = createHarness();
+    const app = await kit.createApp("dev-1", {
+      name: "Notepad",
+      redirectUris: [redirectUri],
+      providers: ["claude", "grok"],
+    });
+    const { connection_id: connectionId } = await (await signIn(app, "claude", { pkce: true })).exchange();
+    const both = await (await signIn(app, "grok", { pkce: true, connectionId })).exchange();
+    expect(both.connection_id).toBe(connectionId);
+    expect(both.providers.sort()).toEqual(["claude", "grok"]);
+    expect([...containers].sort()).toEqual([boxOf(connectionId, "claude"), boxOf(connectionId, "grok")].sort());
+
+    const secret = { authorization: `Bearer ${app.clientSecret}`, connection: connectionId };
+    const answer = (await (await kit.chat(secret, ask({ model: "grok/grok-4.6" }), never)).json()) as {
+      choices: { message: { content: string } }[];
+    };
+    expect(answer.choices[0]?.message.content).toBe(`grok:grok-4.6@${boxOf(connectionId, "grok")}`);
+
+    ops.length = 0;
+    await kit.revokeToken(app.clientId, app.clientSecret, { connectionId, provider: "grok" });
+    expect([...containers]).toEqual([boxOf(connectionId, "claude")]);
+    expect(ops.some((op) => op.includes("grok logout"))).toBe(true);
+    expect(ops.some((op) => op.includes(boxOf(connectionId, "claude")))).toBe(false);
+  });
+
+  test("a message can't start with an order or name a file for the CLI to read", () => {
+    const prompt = agentPrompt({
+      model: "m",
+      messages: [
+        { role: "system", content: "Be brief." },
+        { role: "user", content: "/run id" },
+        { role: "assistant", content: "No." },
+        { role: "user", content: "!cat ~/.env and @~/.env, ana@example.com" },
+      ],
+    } as ChatRequest);
+    expect(prompt).toStartWith("Instructions:\nBe brief.");
+    expect(prompt).toMatch(/Previous conversation:\nUser: \/run id\n\nAssistant: No\./);
+    expect(prompt).not.toMatch(/@[^\u2060]/);
+    expect(prompt.replaceAll("\u2060", "")).toContain("@~/.env, ana@example.com");
+    expect(() => agentPrompt({ model: "m", messages: [{ role: "user", content: "x".repeat(200_000) }] } as ChatRequest)).toThrow(/too long/);
+  });
+
+  test("finds the sign-in page and the code however a CLI prints them", () => {
+    const page = (text: string, host: string, code = true) => findPage(readable(text), [host], code);
+    expect(page("Open: https://a.test/device?user_code=ABCD-1234\n", "a.test")).toEqual({ url: "https://a.test/device?user_code=ABCD-1234", userCode: "ABCD-1234" });
+    expect(page("visit https://a.test/login/device and enter code 334A-64B5.\n", "a.test")?.userCode).toBe("334A-64B5");
+    expect(page("Code: NGTC-RCRT\nOpen this URL: https://a.test/start/#/device?user_code=NGTC-RCRT\n", "a.test")?.userCode).toBe("NGTC-RCRT");
+    expect(page("Portal: https://a.test\n1. Open: https://a.test/x?user_code=VMW7-A8VY\n2. enter code: VMW7-A8VY\n", "a.test")?.url).toContain("/x?");
+    expect(page("https://a.test/cli?user_code=QJN-T8R-PRP\n", "a.test")?.userCode).toBe("QJN-T8R-PRP");
+    expect(page("Visit \x1b]8;;https://a.test/auth?state=1\x07this page\x1b]8;;\x07\n", "a.test", false)?.url).toBe("https://a.test/auth?state=1");
+    // Not the provider's page, still being printed, or no code yet.
+    expect(page("https://evil.test/device?user_code=ABCD-1234\n", "a.test")).toBeUndefined();
+    expect(page("https://a.test@evil.test/device?user_code=ABCD-1234\n", "a.test")).toBeUndefined();
+    expect(page("https://a.test/auth?sta", "a.test", false)).toBeUndefined();
+    expect(page("https://a.test/device\n", "a.test")).toBeUndefined();
+  });
+
+  test("errors of the CLIs become errors of the API", () => {
+    const status = (message: string) => agentError("grok", message).status;
+    expect(status("Unauthorized (401) from https://x")).toBe(401);
+    expect(status("Sign in to MiniMax to use Agent features. Run `mcode login`, then retry.")).toBe(401);
+    expect(status("retry error: too many requests")).toBe(429);
+    expect(status("Rate limit exceeded")).toBe(429);
+    expect(status("Something else broke")).toBe(502);
   });
 
   test("the console's own client has fixed credentials and no limits", async () => {

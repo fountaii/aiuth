@@ -46,11 +46,12 @@ export function ConnectShell({ appName, providers = [], progress = 0, waiting, c
               })}
             </svg>
             <span className="connect-tiles">
-              {providers.map((id) => (
+              {(providers.length > 3 ? providers.slice(0, 1) : providers).map((id) => (
                 <span key={id} className={`connect-tile is-${id}`}>
                   <ProviderLogo id={id} size={32} />
                 </span>
               ))}
+              {providers.length > 3 && <span className="connect-tile is-more">+{providers.length - 1}</span>}
             </span>
           </div>
         )}

@@ -21,7 +21,7 @@ body:
     id: provider
     attributes:
       label: Provider
-      options: [Claude, Codex, Both, Not related to a provider]
+      options: [Claude, Codex, Another provider (say which one above), Not related to a provider]
   - type: textarea
     id: setup
     attributes:

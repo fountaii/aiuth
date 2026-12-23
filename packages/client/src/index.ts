@@ -1,5 +1,11 @@
-/** Everything an app's back end needs to add "Sign in with Claude / Codex". No dependencies. */
-export type Provider = "claude" | "codex";
+/** Everything an app's back end needs to let people sign in with their own AI account. No dependencies. */
+
+/** Claude and Codex are always available. The others depend on what your aiuth server has turned on. */
+export type Provider =
+  | ("claude" | "codex" | "antigravity" | "copilot" | "grok" | "kimi" | "qwen" | "minimax" | "mimo")
+  | ("mistral" | "codebuddy" | "kiro" | "qoder" | "devin" | "droid" | "auggie" | "amp" | "deepseek")
+  | ("opencode" | "cline" | "crush" | "hermes" | "ollama" | "pi" | "goose" | "llm")
+  | ("openclaw" | "openhands" | "aider" | "continue" | "roo" | "plandex");
 
 export type AgentLoginOptions = {
   /** Address of the kit's server, such as http://localhost:3000 */
@@ -17,6 +23,8 @@ export type UserProfile = {
   /** Provider's own user ID (OpenAI sub or Anthropic orgId). */
   providerUserId: string;
   email: string | null;
+  /** Only Claude and Codex prove the email. When this is false, don't match accounts by it. */
+  emailVerified: boolean;
   name: string;
   username: string | null;
   plan: string | null;
@@ -28,14 +36,14 @@ export type Connection = {
   accessToken: string;
   expiresIn: number;
   provider: Provider;
-  /** All providers currently connected on this person's shared Docker container. */
+  /** All providers that this person has connected. */
   providers: Provider[];
   /**
    * Stable ID derived from the person's AI identity in your app. Save it with the user:
    * with your client secret as the API key and this in X-Connection-Id, you reach their AI.
    */
   connectionId: string;
-  /** Identity returned directly by Claude or Codex — just like Sign in with Google. */
+  /** Identity returned directly by the provider — just like Sign in with Google. */
   user: UserProfile;
 };
 
@@ -71,8 +79,8 @@ export function createAgentLogin(options: AgentLoginOptions) {
 
     /**
      * Call on every click. Save `state` and `verifier` in the person's session.
-     * No `userId` is required: identity comes straight from Claude or Codex.
-     * Pass `connectionId` only when attaching a second provider to an active session.
+     * No `userId` is required: identity comes straight from the provider.
+     * Pass `connectionId` only when attaching another provider to an active session.
      */
     async start(startOptions?: { provider?: Provider; connectionId?: string }) {
       const state = random();
@@ -114,6 +122,7 @@ export function createAgentLogin(options: AgentLoginOptions) {
           id: string;
           provider_user_id: string;
           email: string | null;
+          email_verified: boolean;
           name: string;
           username: string | null;
           plan: string | null;
@@ -130,6 +139,7 @@ export function createAgentLogin(options: AgentLoginOptions) {
           id: body.user.id,
           providerUserId: body.user.provider_user_id,
           email: body.user.email,
+          emailVerified: body.user.email_verified,
           name: body.user.name,
           username: body.user.username,
           plan: body.user.plan,
@@ -147,6 +157,7 @@ export function createAgentLogin(options: AgentLoginOptions) {
         id: string;
         provider_user_id: string;
         email: string | null;
+        email_verified: boolean;
         name: string;
         username: string | null;
         plan: string | null;
@@ -157,6 +168,7 @@ export function createAgentLogin(options: AgentLoginOptions) {
         id: body.id,
         providerUserId: body.provider_user_id,
         email: body.email,
+        emailVerified: body.email_verified,
         name: body.name,
         username: body.username,
         plan: body.plan,

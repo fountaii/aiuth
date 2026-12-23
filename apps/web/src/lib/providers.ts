@@ -1,11 +1,16 @@
+import { CATALOG, DEFAULT_PROVIDERS, PROVIDER_IDS, type ProviderId, isProviderId } from "@oauth/gateway/catalog";
+
 import { ENV } from "@/env";
 
-export type ProviderId = "claude" | "codex";
+export { CATALOG as PROVIDERS, PROVIDER_IDS, DEFAULT_PROVIDERS, isProviderId };
+export type { ProviderId };
 
-export const PROVIDERS: Record<ProviderId, { name: string; vendor: string }> = {
-  claude: { name: "Claude", vendor: "Anthropic" },
-  codex: { name: "Codex", vendor: "OpenAI" },
-};
+/** What to tell people about how well a provider works. */
+export function statusOf(id: ProviderId): "Available" | "Preview" | "Retired by its makers" {
+  const provider = CATALOG[id];
+  if ("retired" in provider) return "Retired by its makers";
+  return provider.stage === "preview" ? "Preview" : "Available";
+}
 
 const ERRORS: Record<string, string> = {
   access_denied: "You didn't approve the sign-in, so nothing was connected.",
@@ -44,7 +49,9 @@ const SERVER = ENV.VITE_SERVER_URL.replace(/\/+$/, "");
 export type ConnectStep =
   | { kind: "redirect"; url: string }
   | { kind: "code"; url: string }
-  | { kind: "device"; url: string; userCode: string };
+  | { kind: "device"; url: string; userCode: string }
+  | { kind: "link"; url: string }
+  | { kind: "key"; url: string };
 
 export type ConnectStatus =
   | { status: "pending" }
@@ -60,7 +67,7 @@ export class ConnectFlowError extends Error {
   }
 }
 
-/** Starts an isolated end-user sign-in for an app and returns the next step (redirect, code, or device). */
+/** Starts an isolated end-user sign-in for an app and returns what the person does next. */
 export async function startConnectFlow(
   params: {
     clientId: string;
@@ -80,7 +87,7 @@ export async function startConnectFlow(
     body: JSON.stringify({ ...params, provider, returnTo }),
   });
   const body = (await response.json().catch(() => ({}))) as {
-    kind?: "redirect" | "code" | "device";
+    kind?: ConnectStep["kind"];
     url?: string;
     userCode?: string;
     error?: { code?: string; message?: string };
@@ -90,13 +97,14 @@ export async function startConnectFlow(
       body.error?.code ?? "start_failed",
       body.error?.message ?? "The sign-in couldn't start. Try again.",
     );
-  if (body.kind === "code") return { kind: "code", url: body.url };
+  if (body.kind === "code" || body.kind === "link" || body.kind === "key")
+    return { kind: body.kind, url: body.url };
   if (body.kind === "device" && body.userCode)
     return { kind: "device", url: body.url, userCode: body.userCode };
   return { kind: "redirect", url: body.url };
 }
 
-/** Polls a pending remote sign-in (such as Codex device-code approval). */
+/** Asks whether the person already approved on the provider's page. */
 export async function pollConnectStatus(): Promise<ConnectStatus> {
   try {
     const response = await fetch(`${SERVER}/connect/status`, {
@@ -116,7 +124,7 @@ export async function pollConnectStatus(): Promise<ConnectStatus> {
   }
 }
 
-/** Sends the manual authentication code copied from Claude's page to the waiting CLI. */
+/** Sends what the person pasted, a code or an API key, to the waiting CLI. */
 export async function submitConnectCode(code: string): Promise<{ url: string }> {
   const response = await fetch(`${SERVER}/connect/code`, {
     method: "POST",

@@ -13,7 +13,8 @@ const WEB_URL = need("WEB_URL");
 const API_URL = need("API_URL");
 const TODO_URL = need("TODO_URL");
 const PREFIX = "aiuth";
-const IMAGE = "agent-login-sandbox:0.2";
+const IMAGE = "agent-login-sandbox:0.3";
+const PROVIDERS = process.env.SANDBOX_PROVIDERS ?? "";
 const GUARD = "/run/docker-guard.sock";
 
 const idOf = (user, flag) => Number(spawnSync("id", [flag, user]).stdout.toString());
@@ -88,6 +89,10 @@ async function port(number) {
 }
 
 try {
+  const buildImages = { cwd: "/app", env: { ...base, HOME: "/root", SANDBOX_IMAGE: IMAGE, SANDBOX_PROVIDERS: PROVIDERS } };
+  const listed = spawnSync("bun", ["run", "scripts/sandbox-build.ts", "--list"], { ...buildImages, stdio: ["ignore", "pipe", "inherit"] });
+  if (listed.status !== 0) throw new Error("SANDBOX_PROVIDERS has a name that doesn't exist.");
+  const images = listed.stdout.toString().split("\n").filter(Boolean);
   if (spawnSync("docker", ["image", "inspect", IMAGE], { stdio: "ignore" }).status !== 0) {
     console.log("Building the sandbox image. This only happens once.");
     const built = spawnSync("docker", ["build", "-t", IMAGE, "/app/packages/gateway/sandbox-image"], { stdio: "inherit" });
@@ -96,7 +101,7 @@ try {
 
   run("mongod", "mongod", ["--dbpath", "/data/db", "--bind_ip", "127.0.0.1", "--quiet", "--wiredTigerCacheSizeGB", "0.25", "--logpath", "/data/db/mongod.log"], { owner: mongo });
   run("docker-guard", "node", ["/app/deploy/docker-guard.mjs"], {
-    env: { GUARD_SOCKET: GUARD, GUARD_PREFIX: PREFIX, GUARD_IMAGE: IMAGE, GUARD_UID: String(aiuth.uid) },
+    env: { GUARD_SOCKET: GUARD, GUARD_PREFIX: PREFIX, GUARD_IMAGES: images.join(","), GUARD_UID: String(aiuth.uid) },
   });
   await port(27017);
 
@@ -108,6 +113,7 @@ try {
     DATABASE_URL: "mongodb://127.0.0.1:27017/oauth",
     SANDBOX_DRIVER: "docker",
     SANDBOX_IMAGE: IMAGE,
+    SANDBOX_PROVIDERS: PROVIDERS,
     SANDBOX_PREFIX: PREFIX,
     STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY ?? "",
     STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET ?? "",
@@ -142,6 +148,14 @@ try {
   });
   await Promise.all([port(3000), port(3001), port(3002)]);
   console.log(`aiuth is ready: ${WEB_URL}`);
+
+  // Each of these takes a few minutes the first time. Until its image is there, a provider's
+  // sign-in says that it didn't open, and everything else works.
+  if (images.length > 1)
+    spawn("bun", ["run", "scripts/sandbox-build.ts", "--missing"], { ...buildImages, stdio: ["ignore", "inherit", "inherit"] }).once(
+      "exit",
+      (code) => console.log(code === 0 ? "Every provider's image is ready." : "Some provider images didn't build. See above."),
+    );
 } catch (error) {
   console.error(error);
   stop(1);

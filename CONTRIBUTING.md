@@ -20,4 +20,17 @@ bun run build
 - When you change what is stored about people, update `apps/web/src/routes/privacy.tsx` too.
 - Never commit `.env` files, tokens or real sign-in codes, and remove them from logs and screenshots.
 
+## Add a provider
+
+Each provider is the vendor's own CLI, or its package or server, in an image of its own:
+
+1. Describe it in `packages/gateway/src/catalog.ts`. The website, the console and the API read this.
+2. Say how it signs in, how it answers and how its tools are turned off in `packages/gateway/src/sandbox/agents.ts`.
+3. Pin its version, with checksums, in `packages/gateway/src/sandbox/agent-images.ts`.
+4. Point it at the pretend model in `SETUP`, in `packages/gateway/test/agents.test.ts`, and run `AGENTS=<name> bun test test/agents.test.ts` in `packages/gateway`. The test attacks the CLI through its messages, so a provider without it stays `preview`.
+5. Run `bun run provider:check <name>` with your own account, and say in the pull request what it printed. Leave out your email.
+6. Add its mark to `apps/web/public/providers` and a row to the README.
+
+A CLI that can't turn off its tools can't be added: an app would get a shell next to the person's sign-in.
+
 Report security problems [in private](SECURITY.md), not in an issue. By contributing, you agree that your work is released under the [MIT License](LICENSE).

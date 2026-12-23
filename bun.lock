@@ -58,6 +58,7 @@
         "@better-auth/stripe": "1.7.30",
         "@oauth/api": "workspace:*",
         "@oauth/auth": "workspace:*",
+        "@oauth/gateway": "workspace:*",
         "@oauth/ui": "workspace:*",
         "@tailwindcss/vite": "^4.3.5",
         "@tanstack/react-form": "^1.33.6",

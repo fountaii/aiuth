@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 
 import Footer from "@/components/footer";
 import { GitHubLink } from "@/components/github-link";
-import { ProviderLogo } from "@/components/provider-button";
+import { ProviderWall } from "@/components/provider-wall";
 import { type Stage, createSwarm, shapes } from "@/lib/swarm";
 
 export const Route = createFileRoute("/")({ component: Landing });
@@ -40,7 +40,7 @@ function useSwarm() {
             stage("how", { ...slab, shape: shapes.stack(N, { layers: 24, tall: 0.4, deep: 0.4, rain: 0.05, light: 1.15 }), lit: 1 }),
             stage("identify", { ...slab, shape: shapes.stack(N, { gap: 0.16, wire: 0.005, tall: 0.22, deep: 0.2, light: 1.1 }), fit: 0.95 }),
             stage("use", { ...slab, shape: shapes.stack(N, { layers: 24, tall: 0.4, deep: 0.4, light: 1.2 }) }),
-            stage("providers", { ...slab, shape: shapes.stack(N, { layers: 30, tall: 0.34, deep: 0.32, fray: 1 }), turn: 0.3 }),
+            stage("isolation", { ...slab, shape: shapes.stack(N, { layers: 30, tall: 0.34, deep: 0.32, fray: 1 }), turn: 0.3 }),
             final,
           ],
           { N, still, limeEl: final.zone },
@@ -75,11 +75,11 @@ function Landing() {
           <span className="fallback">aiuth</span>
         </div>
         <div className="hero-text">
-          <h1>Sign in with Claude or Codex, the way you sign in with Google.</h1>
+          <h1>Sign in with Claude, Codex and 30 other AIs, the way you sign in with Google.</h1>
           <div>
             <p className="lead">
-              One button in your app. You get the person’s name, email and an OpenAI-compatible API
-              that runs on their own AI account, in a container of their own.
+              One button in your app. You learn who the person is and get an OpenAI-compatible API that
+              runs on their own AI account, in a container of their own.
             </p>
             <div className="actions">
               <Link to="/dashboard" className="btn">
@@ -90,6 +90,8 @@ function Landing() {
           </div>
         </div>
       </section>
+
+      <ProviderWall />
 
       <section className="scene left" id="how">
         <div className="text">
@@ -115,8 +117,8 @@ function Landing() {
             secret, for the person’s email, name and plan.
           </p>
           <p>
-            Claude and Codex with the same email are one user in your app, kept apart from other
-            users and other apps.
+            Claude and Codex with the same email are one user in your app. Any other provider can
+            join them, and nobody is mixed with other users or other apps.
           </p>
         </div>
       </section>
@@ -128,7 +130,7 @@ function Landing() {
           <pre className="code mt-7">
             <code>
               {"const ai = new OpenAI({\n  baseURL: `${AIUTH_URL}/v1`,\n  apiKey: CLIENT_SECRET,\n  defaultHeaders: {\n    \"X-Connection-Id\": user.id,\n  },\n});\n\n"}
-              <i>{"// the model name picks Claude or Codex"}</i>
+              <i>{"// the model picks the provider"}</i>
               {"\nawait ai.chat.completions.create({\n  model,\n  messages,\n  stream: true,\n});"}
             </code>
           </pre>
@@ -136,26 +138,22 @@ function Landing() {
         <div className="stage" />
       </section>
 
-      <section className="open" id="providers">
+      <section className="open" id="isolation">
         <div className="side">
           <div className="stage" />
         </div>
         <div>
-          <h2>Two providers, one container per user</h2>
+          <h2>Every person’s AI stays theirs</h2>
           <dl>
-            <dt className="with-mark">
-              <ProviderLogo id="claude" size={26} /> Claude, by Anthropic
-            </dt>
+            <dt>The provider’s own CLI does the sign-in</dt>
             <dd>
-              Signs in through the official Claude Code, in a sandbox without tools or file access.
-              Returns the email, the plan and OpenAI-compatible streaming for text and images.
+              Claude Code, Codex, Grok Build and the rest run unmodified on the server. The password
+              is typed on the provider’s page, and aiuth never sees it.
             </dd>
-            <dt className="with-mark">
-              <ProviderLogo id="codex" size={26} /> Codex, by OpenAI
-            </dt>
+            <dt>It answers, and nothing else</dt>
             <dd>
-              Signs in through the official Codex with the person’s ChatGPT plan. Returns the email,
-              the plan and the models that the account really has.
+              These are coding agents, so aiuth turns their tools and file access off and ends any
+              answer that tries to use one. Your app gets text, not a shell.
             </dd>
             <dt>Kept apart by app and by person</dt>
             <dd>

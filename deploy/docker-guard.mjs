@@ -1,10 +1,12 @@
 // The Docker socket controls the whole server. This sits in front of it and lets the API do only
-// what the sandboxes need: use containers with our prefix, from our image, with fixed limits.
+// what the sandboxes need: use containers with our prefix, from our images, with fixed limits.
 // Request bodies are rebuilt from known fields, never passed on.
 import { chownSync, chmodSync, rmSync } from "node:fs";
 import net from "node:net";
 
-const { GUARD_SOCKET, GUARD_PREFIX: PREFIX, GUARD_IMAGE: IMAGE, GUARD_UID } = process.env;
+const { GUARD_SOCKET, GUARD_PREFIX: PREFIX, GUARD_IMAGES = "", GUARD_UID } = process.env;
+/** The first one has Claude, Codex and the network filter. Each of the others has one more CLI. */
+const IMAGES = GUARD_IMAGES.split(",").filter(Boolean);
 const DOCKER = process.env.GUARD_DOCKER ?? "/var/run/docker.sock";
 const NETWORK = `${PREFIX}-sandbox`;
 const EGRESS = `${PREFIX}-egress`;
@@ -28,16 +30,20 @@ function check(method, path, query, body) {
   if (route === "POST /containers/create") {
     const name = query.get("name") ?? "";
     if (!ours(name)) return undefined;
-    const common = { Image: IMAGE, Env: strings(body.Env), Labels: { aiuth: "sandbox", allow: String(body.Labels?.allow ?? "") } };
+    const image = name === EGRESS ? IMAGES[0] : IMAGES.find((item) => item === body.Image);
+    if (!image) return undefined;
+    const common = { Image: image, Env: strings(body.Env), Labels: { aiuth: "sandbox", allow: String(body.Labels?.allow ?? "") } };
     if (name === EGRESS)
       return {
         ...common,
         Cmd: ["node", "/opt/egress.mjs"],
         HostConfig: { ...shared, ReadonlyRootfs: true, Memory: 128 * MAX, RestartPolicy: { Name: "unless-stopped" } },
       };
+    // One of the CLIs needs 2 GB. Nothing gets more than that.
+    const memory = body.HostConfig?.Memory === 2048 * MAX ? 2048 * MAX : 1024 * MAX;
     return {
       ...common,
-      HostConfig: { ...shared, Init: true, NetworkMode: NETWORK, PidsLimit: 256, Memory: 1024 * MAX, NanoCpus: 1e9 },
+      HostConfig: { ...shared, Init: true, NetworkMode: NETWORK, PidsLimit: 256, Memory: memory, NanoCpus: 1e9 },
     };
   }
   const [, kind, id = "", action = ""] = path.match(/^\/(containers|exec)\/([\w.-]+)(?:\/(\w+))?$/) ?? [];

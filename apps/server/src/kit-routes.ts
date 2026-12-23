@@ -1,4 +1,5 @@
 import { GatewayError } from "@oauth/gateway";
+import { PROVIDER_IDS } from "@oauth/gateway/catalog";
 import { Elysia } from "elysia";
 import z from "zod";
 
@@ -94,7 +95,7 @@ const revokeBody = z
     ...client,
     token: z.string().optional(),
     connection_id: z.string().optional(),
-    provider: z.enum(["claude", "codex"]).optional(),
+    provider: z.enum(PROVIDER_IDS).optional(),
   })
   .refine((body) => Boolean(body.token || body.connection_id), {
     message: "Provide token or connection_id.",
@@ -106,7 +107,7 @@ const connectStartBody = z.object({
   codeChallenge: z.string().max(200).optional(),
   codeChallengeMethod: z.string().max(20).optional(),
   connectionId: z.string().min(1).max(200).optional(),
-  provider: z.enum(["claude", "codex"]),
+  provider: z.enum(PROVIDER_IDS),
   returnTo: z.string().min(1).max(4000),
 });
 const connectCodeBody = z.object({
@@ -213,7 +214,7 @@ export const kitRoutes = new Elysia()
     ),
     raw,
   )
-  // Public end-user "Sign in with Claude / Codex" flow.
+  // Public sign-in of an app's own users.
   .post(
     "/connect/start",
     handle(async (request) => {

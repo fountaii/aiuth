@@ -26,9 +26,10 @@ import { BillingView } from "@/components/billing-view";
 import { ConsoleSidebar, type ConsoleSection } from "@/components/console-sidebar";
 import { Disclaimer } from "@/components/footer";
 import { ProviderLogo } from "@/components/provider-button";
+import { ProviderPicker } from "@/components/provider-picker";
 import { ENV } from "@/env";
 import { authClient } from "@/lib/auth-client";
-import { PROVIDERS, type ProviderId } from "@/lib/providers";
+import { DEFAULT_PROVIDERS, PROVIDERS, PROVIDER_IDS, type ProviderId } from "@/lib/providers";
 import { queryClient, trpc } from "@/utils/trpc";
 
 const sectionSchema = z.enum(["overview", "apps", "connections", "docs", "billing"]).catch("overview");
@@ -164,6 +165,22 @@ function ConfirmButton(props: {
   );
 }
 
+/** Past this many, the names would fill the row: the marks alone say it. */
+const NAMED = 3;
+
+function ProviderBadges({ ids }: { ids: ProviderId[] }) {
+  if (ids.length <= NAMED) return ids.map((id) => <ProviderBadge key={id} id={id} />);
+  return (
+    <span className="cs-marks" title={ids.map((id) => PROVIDERS[id].name).join(", ")}>
+      {ids.slice(0, 6).map((id) => (
+        <ProviderLogo key={id} id={id} size={16} />
+      ))}
+      {ids.length > 6 && <small>+{ids.length - 6}</small>}
+      <span className="sr-only">{ids.map((id) => PROVIDERS[id].name).join(", ")}</span>
+    </span>
+  );
+}
+
 function ProviderBadge({ id }: { id: ProviderId }) {
   return (
     <span className={`cs-badge is-${id}`}>
@@ -205,7 +222,7 @@ function Dashboard() {
   const apps = (appsQuery.data ?? []) as AppItem[];
   const rawConnections = (connectionsQuery.data ?? []) as RawConnection[];
   const grouped = useMemo(() => groupConnections(rawConnections), [rawConnections]);
-  const availableProviders = (providersQuery.data?.list ?? ["claude", "codex"]) as ProviderId[];
+  const availableProviders = providersQuery.data?.list ?? [...DEFAULT_PROVIDERS];
   const selectedApp = apps.find((item) => item.id === selectedAppId);
 
   const plan = billingQuery.data && PLANS[billingQuery.data.plan];
@@ -255,11 +272,11 @@ function Dashboard() {
     section === "apps" && selectedApp
       ? selectedApp.clientId
       : section === "overview"
-        ? "Sign-in with Claude or Codex for your apps, with an OpenAI-compatible API for each user."
+        ? "Sign-in with people’s own AI accounts, with an OpenAI-compatible API for each user."
         : section === "apps"
           ? "Each app has its own credentials, redirect addresses and providers."
           : section === "connections"
-            ? "People who signed in to your apps. Each row is one isolated container."
+            ? "People who signed in to your apps. Each row is one person in one app."
             : section === "billing"
               ? "Your plan, what you use of it, and invoices."
               : "OAuth sign-in, user profiles and OpenAI-compatible calls.";
@@ -425,7 +442,7 @@ function OverviewView(props: {
         <div className="cs-metric">
           <span className="cs-metric-label">Connected users</span>
           <strong className="cs-metric-value">{fmtNum.format(connections.length)}</strong>
-          <span className="cs-metric-sub">one container each</span>
+          <span className="cs-metric-sub">each one kept apart</span>
         </div>
         <div className="cs-metric">
           <span className="cs-metric-label">Requests</span>
@@ -483,9 +500,7 @@ function OverviewView(props: {
                     <td className="mono">{app.clientId}</td>
                     <td>
                       <div className="cs-badges">
-                        {app.providers.map((id) => (
-                          <ProviderBadge key={id} id={id} />
-                        ))}
+                        <ProviderBadges ids={app.providers} />
                       </div>
                     </td>
                     <td className="num">{fmtNum.format(countFor(app.id))}</td>
@@ -584,9 +599,7 @@ function AppsTableView(props: {
                   <td className="mono">{app.clientId}</td>
                   <td>
                     <div className="cs-badges">
-                      {app.providers.map((id) => (
-                        <ProviderBadge key={id} id={id} />
-                      ))}
+                      <ProviderBadges ids={app.providers} />
                     </div>
                   </td>
                   <td className="num">{fmtNum.format(countFor(app.id))}</td>
@@ -700,7 +713,7 @@ function AppWorkspace(props: {
             <div>
               <h2>People connected to {app.name}</h2>
               <p>
-                Claude and Codex with the same email are one user, with one private container.
+                Claude and Codex with the same email are one user. Other providers join when you send connection_id.
               </p>
             </div>
           </div>
@@ -734,17 +747,15 @@ function SnippetBlock({ title, desc, code }: { title: string; desc?: string; cod
 
 function AppIntegrateTab({ app }: { app: AppItem }) {
   const origin = location.origin;
+  const link = (provider?: ProviderId) =>
+    `${origin}/connect?client_id=${app.clientId}${provider ? `&provider=${provider}` : ""}`;
+  const direct = app.providers.slice(0, NAMED);
+  const rest = app.providers.slice(NAMED);
   const buttonsHtml = [
-    app.providers.includes("claude")
-      ? `<a href="${origin}/connect?client_id=${app.clientId}&provider=claude">Sign in with Claude</a>`
-      : null,
-    app.providers.includes("codex")
-      ? `<a href="${origin}/connect?client_id=${app.clientId}&provider=codex">Sign in with Codex</a>`
-      : null,
-    `<!-- Or one button that lets people choose -->\n<a href="${origin}/connect?client_id=${app.clientId}">Connect my AI</a>`,
-  ]
-    .filter(Boolean)
-    .join("\n");
+    ...direct.map((id) => `<a href="${link(id)}">Sign in with ${PROVIDERS[id].name}</a>`),
+    ...(rest.length ? [`<!-- provider also takes: ${rest.join(", ")} -->`] : []),
+    `<!-- Or one button that lets people choose -->\n<a href="${link()}">Connect my AI</a>`,
+  ].join("\n");
 
   const tokenSnippet = `const res = await fetch("${SERVER}/oauth/token", {
   method: "POST",
@@ -757,7 +768,7 @@ function AppIntegrateTab({ app }: { app: AppItem }) {
   }),
 });
 const { access_token, connection_id, providers, user } = await res.json();
-// user = { id, email, name, username, plan, provider }`;
+// user = { id, email, email_verified, name, username, plan, provider }`;
 
   const openaiSnippet = `import OpenAI from "openai";
 
@@ -770,7 +781,7 @@ const ai = new OpenAI({
 // The models of every provider this person connected
 const models = await ai.models.list();
 
-// The model name picks the provider (claude-* or gpt-*)
+// The model picks the provider. When two have the same one, write "provider/model"
 const reply = await ai.chat.completions.create({
   model: models.data[0].id,
   messages: [{ role: "user", content: "Hello!" }],
@@ -843,12 +854,6 @@ function AppSettingsTab(props: {
     }),
   );
 
-  const toggleProvider = (id: ProviderId) => {
-    const has = selected.includes(id);
-    if (has && selected.length === 1) return;
-    setSelected(has ? selected.filter((item) => item !== id) : [...selected, id]);
-  };
-
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const redirectUris = uris
@@ -884,24 +889,7 @@ function AppSettingsTab(props: {
             <small>They must match exactly. Use HTTPS, or HTTP on localhost.</small>
           </label>
 
-          <div className="cs-field">
-            <span>Providers</span>
-            <div className="cs-checks" role="group" aria-label="Providers">
-              {available.map((id) => (
-                <label className="cs-check" key={id}>
-                  <input
-                    type="checkbox"
-                    checked={selected.includes(id)}
-                    onChange={() => toggleProvider(id)}
-                  />
-                  <span>
-                    <strong>{PROVIDERS[id].name}</strong>
-                    <small>{PROVIDERS[id].vendor}</small>
-                  </span>
-                </label>
-              ))}
-            </div>
-          </div>
+          <ProviderPicker available={available} selected={selected} onChange={setSelected} />
 
           <div className="cs-form-actions">
             <button type="submit" className="cs-btn primary" disabled={update.isPending}>
@@ -976,7 +964,7 @@ function ConnectionsView(props: {
         <div>
           <h2>Connected users</h2>
           <p>
-            Each person counts once in each app, with Claude, Codex or both.
+            Each person counts once in each app, however many providers they connect.
           </p>
         </div>
         <div className="cs-filters">
@@ -1071,7 +1059,7 @@ function ConnectionsTable(props: {
                   {row.items.map((item) => (
                     <ProviderBadge key={item.id} id={item.provider} />
                   ))}
-                  <span className="cs-container-tag">1 container</span>
+                  <span className="cs-container-tag">Isolated</span>
                 </div>
               </td>
               <td className="num">{fmtNum.format(row.requests)}</td>
@@ -1091,7 +1079,7 @@ function ConnectionsTable(props: {
                       ))}
                     <ConfirmButton
                       label={row.items.length > 1 ? "Revoke all" : "Revoke"}
-                      sure="Delete container?"
+                      sure="Sign out and delete?"
                       busy={revoke.isPending}
                       danger
                       onConfirm={() => revoke.mutate({ connectionId: row.connectionId })}
@@ -1113,7 +1101,7 @@ function ApiDocsView({ apps }: { apps: AppItem[] }) {
   const cid = chosen?.clientId ?? "app_YOUR_CLIENT_ID";
 
   const endpoints = [
-    ["GET", `${SERVER}/oauth/authorize?client_id=${cid}&provider=claude`, "Starts the sign-in. Also takes redirect_uri, state and code_challenge (S256). Without provider, people choose."],
+    ["GET", `${SERVER}/oauth/authorize?client_id=${cid}&provider=claude`, "Starts the sign-in. Also takes redirect_uri, state, code_challenge (S256) and connection_id, which adds a provider to someone who already signed in. Without provider, people choose."],
     ["POST", `${SERVER}/oauth/token`, "Trades the code, with your client secret, for access_token, connection_id and the user."],
     ["GET", `${SERVER}/oauth/userinfo`, "Returns the profile. Takes the access_token, or your secret and X-Connection-Id."],
     ["GET", `${SERVER}/v1/models`, "Lists the models this user connected. Needs your secret and X-Connection-Id."],
@@ -1169,10 +1157,32 @@ function ApiDocsView({ apps }: { apps: AppItem[] }) {
         </div>
       </section>
 
+      <section className="cs-panel">
+        <div className="cs-panel-head">
+          <div>
+            <h2>Provider names</h2>
+            <p>
+              What <code>provider</code> takes. An app only offers the ones chosen in its settings.
+              Only Claude and Codex prove whose email it is: with the others, <code>email_verified</code>{" "}
+              is false, so don’t match accounts by email.
+            </p>
+          </div>
+        </div>
+        <ul className="cs-names">
+          {PROVIDER_IDS.map((id) => (
+            <li key={id}>
+              <ProviderLogo id={id} size={18} />
+              <code>{id}</code>
+              <span>{PROVIDERS[id].cli}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
       <SnippetBlock
         title="Read a user’s profile"
         desc="Use the client secret with X-Connection-Id, or only the access_token."
-        code={`curl ${SERVER}/oauth/userinfo \\\n  -H "Authorization: Bearer $CLIENT_SECRET" \\\n  -H "X-Connection-Id: con_..."\n\n# {\n#   "sub": "con_...",\n#   "id": "con_...",\n#   "email": "ana@gmail.com",\n#   "name": "ana",\n#   "username": "ana",\n#   "plan": "pro",\n#   "provider": "claude",\n#   "providers": ["claude", "codex"]\n# }`}
+        code={`curl ${SERVER}/oauth/userinfo \\\n  -H "Authorization: Bearer $CLIENT_SECRET" \\\n  -H "X-Connection-Id: con_..."\n\n# {\n#   "sub": "con_...",\n#   "id": "con_...",\n#   "email": "ana@gmail.com",\n#   "email_verified": true,\n#   "name": "ana",\n#   "username": "ana",\n#   "plan": "pro",\n#   "provider": "claude",\n#   "providers": ["claude", "codex"]\n# }`}
       />
     </div>
   );
@@ -1186,7 +1196,9 @@ function NewAppModal(props: {
   const { available, onClose, onCreated } = props;
   const [name, setName] = useState("");
   const [uri, setUri] = useState("");
-  const [selected, setSelected] = useState<ProviderId[]>(available);
+  const [selected, setSelected] = useState<ProviderId[]>(
+    DEFAULT_PROVIDERS.filter((id) => available.includes(id)),
+  );
 
   const create = useMutation(
     trpc.apps.create.mutationOptions({
@@ -1197,12 +1209,6 @@ function NewAppModal(props: {
       onError: failed,
     }),
   );
-
-  const toggle = (id: ProviderId) => {
-    const has = selected.includes(id);
-    if (has && selected.length === 1) return;
-    setSelected(has ? selected.filter((item) => item !== id) : [...selected, id]);
-  };
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -1245,24 +1251,7 @@ function NewAppModal(props: {
             />
           </label>
 
-          <div className="cs-field">
-            <span>Providers</span>
-            <div className="cs-checks" role="group">
-              {available.map((id) => (
-                <label className="cs-check" key={id}>
-                  <input
-                    type="checkbox"
-                    checked={selected.includes(id)}
-                    onChange={() => toggle(id)}
-                  />
-                  <span>
-                    <strong>{PROVIDERS[id].name}</strong>
-                    <small>{PROVIDERS[id].vendor}</small>
-                  </span>
-                </label>
-              ))}
-            </div>
-          </div>
+          <ProviderPicker available={available} selected={selected} onChange={setSelected} />
         </div>
 
         <div className="cs-modal-foot">

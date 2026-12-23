@@ -11,7 +11,7 @@ import { sha256 } from "../src/vault";
 import { anthropicTextReply, mockAnthropic, mockOpenAI, textReply } from "./mocks";
 
 const prefix = "agent-login-test";
-const image = "agent-login-sandbox:0.2";
+const image = "agent-login-sandbox:0.3";
 const ready = Bun.spawnSync(["docker", "image", "inspect", image], { stdout: "ignore", stderr: "ignore" }).exitCode === 0;
 
 describe.skipIf(!ready)("sandbox", () => {

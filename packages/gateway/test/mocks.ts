@@ -211,3 +211,108 @@ export function mockAnthropic(port = 0) {
     stop: () => server.stop(true),
   };
 }
+
+type Asked = { body: string; tools: string[] };
+
+/**
+ * A pretend model for every API that the CLIs speak. The first part of the path tells the CLIs
+ * apart. With a `trick`, the model asks for tools instead of answering, offered or not.
+ */
+export function mockModels(port = 0) {
+  const asked = new Map<string, Asked[]>();
+  const tricks = new Map<string, { names: string[]; args: Record<string, unknown> }>();
+  const answers = new Map<string, string>();
+  const finishes = new Map<string, { name: string; arg: string }>();
+  const stream = (list: [string, object][], end = "") =>
+    new Response(list.map(([event, data]) => `${event ? `event: ${event}\n` : ""}data: ${JSON.stringify(data)}\n\n`).join("") + end, {
+      headers: { "content-type": "text/event-stream" },
+    });
+  const server: ReturnType<typeof Bun.serve> = Bun.serve({
+    port,
+    hostname: "0.0.0.0",
+    idleTimeout: 60,
+    async fetch(request): Promise<Response> {
+      const { pathname } = new URL(request.url);
+      const who = pathname.split("/")[1] as string;
+      const text = await request.text();
+      if (pathname.endsWith("/models")) return Response.json({ object: "list", data: [{ id: "mock-1", object: "model" }] });
+      if (request.method !== "POST") return Response.json({}, { status: 404 });
+      let body: any = {};
+      try {
+        body = JSON.parse(text);
+      } catch {}
+      const tools = (body.tools ?? []).flatMap((tool: any) =>
+        tool.functionDeclarations?.map((item: any) => item.name) ?? [tool.function?.name ?? tool.name ?? tool.type],
+      );
+      const known = asked.get(who) ?? [];
+      asked.set(who, [...known, { body: text, tools }]);
+      const answer = answers.get(who) ?? "Hello from the model.";
+      const trick = tricks.get(who);
+      // Only the first request of the main conversation is tricked, so that the CLI can go on.
+      const calls = trick && !/"role":\s*"tool"|function_call_output|functionResponse|tool_result/.test(text) ? [...trick.names] : [];
+      const finish = finishes.get(who);
+      if (finish && !calls.length && tools.includes(finish.name)) calls.push(finish.name);
+      const args = JSON.stringify(trick ? trick.args : finish ? { [finish.arg]: answer } : {});
+      const model = body.model ?? "mock-1";
+      if (pathname.endsWith("/chat/completions")) {
+        const base = { id: "c1", created: 1, model, object: "chat.completion.chunk" };
+        const usage = { prompt_tokens: 5, completion_tokens: 1, total_tokens: 6 };
+        const tool_calls = calls.map((name, index) => ({ index, id: `t${index}`, type: "function", function: { name, arguments: args } }));
+        if (!body.stream)
+          return Response.json({
+            ...base,
+            object: "chat.completion",
+            choices: [{ index: 0, message: { role: "assistant", content: answer }, finish_reason: "stop" }],
+            usage,
+          });
+        return stream(
+          [
+            ["", { ...base, choices: [{ index: 0, delta: { role: "assistant", ...(calls.length ? { tool_calls } : { content: answer }) }, finish_reason: null }] }],
+            ["", { ...base, choices: [{ index: 0, delta: {}, finish_reason: calls.length ? "tool_calls" : "stop" }], usage }],
+          ],
+          "data: [DONE]\n\n",
+        );
+      }
+      if (pathname.endsWith("/messages")) {
+        const blocks = calls.length
+          ? calls.map((name, index) => ({ type: "tool_use", id: `t${index}`, name, input: trick?.args ?? {} }))
+          : [{ type: "text", text: answer }];
+        const message = { id: "m1", type: "message", role: "assistant", model, stop_sequence: null };
+        const stop_reason = calls.length ? "tool_use" : "end_turn";
+        if (!body.stream)
+          return Response.json({ ...message, content: blocks, stop_reason, usage: { input_tokens: 5, output_tokens: 1 } });
+        return stream([
+          ["message_start", { type: "message_start", message: { ...message, content: [], stop_reason: null, usage: { input_tokens: 5, output_tokens: 0 } } }],
+          ...blocks.flatMap((block, index): [string, object][] => [
+            ["content_block_start", { type: "content_block_start", index, content_block: "text" in block ? { ...block, text: "" } : { ...block, input: {} } }],
+            ["content_block_delta", { type: "content_block_delta", index, delta: "text" in block ? { type: "text_delta", text: block.text } : { type: "input_json_delta", partial_json: args } }],
+            ["content_block_stop", { type: "content_block_stop", index }],
+          ]),
+          ["message_delta", { type: "message_delta", delta: { stop_reason, stop_sequence: null }, usage: { output_tokens: 1 } }],
+          ["message_stop", { type: "message_stop" }],
+        ]);
+      }
+      if (/enerateContent$/.test(pathname)) {
+        const parts = calls.length ? calls.map((name) => ({ functionCall: { name, args: trick?.args } })) : [{ text: answer }];
+        const reply = {
+          candidates: [{ content: { role: "model", parts }, finishReason: "STOP", index: 0 }],
+          usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 1, totalTokenCount: 6 },
+        };
+        return pathname.includes("stream") ? stream([["", reply]]) : Response.json(reply);
+      }
+      return Response.json({ error: { message: `no ${pathname}` } }, { status: 404 });
+    },
+  });
+  return {
+    port: server.port as number,
+    /** What this CLI sent, and what it said the model could use. */
+    of: (who: string) => asked.get(who) ?? [],
+    forget: (who: string) => void asked.delete(who),
+    trick: (who: string, names?: string[], args: Record<string, unknown> = {}) =>
+      names ? void tricks.set(who, { names, args }) : void tricks.delete(who),
+    /** Some CLIs only take an answer that comes as a call to a tool of theirs. */
+    finish: (who: string, name: string, arg: string) => void finishes.set(who, { name, arg }),
+    answer: (who: string, text: string) => void answers.set(who, text),
+    stop: () => server.stop(true),
+  };
+}

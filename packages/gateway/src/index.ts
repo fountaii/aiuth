@@ -12,12 +12,16 @@ import {
 } from "@oauth/db/models/kit.model";
 
 import { createTokenSource, sealTokens } from "./accounts";
+import { DEFAULT_PROVIDERS, isProviderId, PROVIDER_IDS, providerInfo } from "./catalog";
 import { type ChatEvent, type ChatRequest, parseChatRequest, toChunks, toCompletion } from "./chat";
 import type { KitConfig } from "./config";
 import { GatewayError, reconnectError } from "./errors";
+import { agentProvider } from "./providers/agent";
 import { claudeCodeProvider } from "./providers/claude-code";
 import { codexProvider } from "./providers/codex";
 import { type Provider, type ProviderId, RefreshError, type StartStep } from "./providers/types";
+import { createAgentSignIn } from "./sandbox/agent-sign-in";
+import { AGENTS, isAgent } from "./sandbox/agents";
 import { CLI_HOSTS, type CliTool, createCli } from "./sandbox/cli";
 import { type CliLoginStatus, createCliLogin } from "./sandbox/cli-login";
 import { dockerDriver } from "./sandbox/docker";
@@ -37,7 +41,8 @@ const ATTEMPT_MINUTES = 15;
 /** Owner of the apps that belong to the installation itself, such as the console's own sign-in. */
 const SYSTEM = "system";
 const PAUSED_CACHE_MS = 30_000;
-const KNOWN_PROVIDERS = new Set<ProviderId>(["claude", "codex"]);
+/** The ones whose email is a proof of who the person is. Others may show one that nobody checked. */
+const EMAIL_IS_PROOF = new Set<string>(DEFAULT_PROVIDERS);
 
 export type Credentials = {
   authorization: string | null;
@@ -59,6 +64,8 @@ export type UserProfile = {
   id: string;
   provider_user_id: string;
   email: string | null;
+  /** False when the provider doesn't prove whose email it is. Don't match accounts by it then. */
+  email_verified: boolean;
   name: string;
   username: string | null;
   plan: string | null;
@@ -69,6 +76,7 @@ const toUserProfile = (connectionId: string, account: ProviderAccountRecord): Us
   id: connectionId,
   provider_user_id: account.subject,
   email: account.email ?? null,
+  email_verified: Boolean(account.email) && EMAIL_IS_PROOF.has(account.provider),
   name: account.name ?? account.username ?? account.label,
   username: account.username ?? null,
   plan: account.plan ?? null,
@@ -82,13 +90,14 @@ export function createKit(
   const vault = createVault(config.vaultKey);
 
   // ---------------------------------------------------------------- sandboxes
+  const agents = [...new Set(config.extraProviders ?? [])].filter(isAgent);
   const sandbox: SandboxDriver | undefined =
     overrides.sandbox ??
     (config.sandbox.driver === "docker"
       ? dockerDriver({
           image: config.sandbox.image,
           prefix: config.sandbox.prefix,
-          allow: CLI_HOSTS.map((host) => `${host}:443`),
+          allow: [...new Set([...CLI_HOSTS, ...agents.flatMap((id) => AGENTS[id].hosts)])].map((host) => `${host}:443`),
         })
       : config.sandbox.driver === "sbx"
         ? sbxDriver()
@@ -96,12 +105,14 @@ export function createKit(
   const cli =
     sandbox?.name === "docker" ? createCli(sandbox, config.sandbox.idleMinutes) : undefined;
   const cliLogin = sandbox && cli ? createCliLogin(sandbox, cli, config.publicUrl) : undefined;
+  const agentSignIn = sandbox && cli ? createAgentSignIn(sandbox, cli) : undefined;
 
   const providers: Partial<Record<ProviderId, Provider>> = {
-    ...(sandbox && cli && cliLogin
+    ...(sandbox && cli && cliLogin && agentSignIn
       ? {
           claude: claudeCodeProvider(config, sandbox, cli, cliLogin),
           codex: codexProvider(config, sandbox, cli, cliLogin),
+          ...Object.fromEntries(agents.map((id) => [id, agentProvider(id, config, sandbox, cli, agentSignIn)])),
         }
       : {}),
     ...overrides.providers,
@@ -155,18 +166,19 @@ export function createKit(
     if (!list?.length) return [];
     const seen = new Set<ProviderId>();
     for (const item of list) {
-      if (!KNOWN_PROVIDERS.has(item as ProviderId))
-        throw new GatewayError(400, "invalid_provider", `Unknown provider: ${item}.`);
-      seen.add(item as ProviderId);
+      if (!isProviderId(item)) throw new GatewayError(400, "invalid_provider", `Unknown provider: ${item}.`);
+      if (!providers[item])
+        throw new GatewayError(400, "invalid_provider", `${providerInfo(item).name} isn't turned on in this installation.`);
+      seen.add(item);
     }
     return [...seen];
   }
 
+  /** An app that didn't choose, or whose choices are all turned off now, offers Claude and Codex. */
   function appProviders(app: Pick<AppRecord, "providers">): ProviderId[] {
-    const enabled = Object.keys(providers) as ProviderId[];
-    if (!app.providers?.length) return enabled;
-    const filtered = enabled.filter((id) => app.providers.includes(id));
-    return filtered.length ? filtered : enabled;
+    const enabled = PROVIDER_IDS.filter((id) => providers[id]);
+    const chosen = enabled.filter((id) => app.providers?.includes(id));
+    return chosen.length ? chosen : enabled.filter((id) => !isAgent(id));
   }
 
   // ---------------------------------------------------------------- plan limits
@@ -333,6 +345,13 @@ export function createKit(
     if (removedAccounts.length === 0) return grants.length;
     await ProviderAccount.deleteMany({ _id: { $in: removedAccounts.map((account) => account._id) } });
 
+    await Promise.all(
+      removedAccounts.map(async ({ provider: id, userId }) => {
+        if (isAgent(id))
+          await cli?.removeAgent(userId, id).catch((error) => console.error(`${id} removal failed`, error));
+      }),
+    );
+
     const toolsByConnection = new Map<string, Set<CliTool>>();
     for (const account of removedAccounts) {
       if (account.provider === "claude" || account.provider === "codex") {
@@ -346,7 +365,10 @@ export function createKit(
     // destroy the container once the last CLI on that connection is revoked.
     await Promise.all(
       [...toolsByConnection.entries()].map(async ([connectionId, tools]) => {
-        const remaining = await ProviderAccount.exists({ userId: connectionId });
+        const remaining = await ProviderAccount.exists({
+          userId: connectionId,
+          provider: { $in: [...DEFAULT_PROVIDERS] },
+        });
         if (!remaining) {
           await cli
             ?.destroy(connectionId)
@@ -451,8 +473,14 @@ export function createKit(
     const appId = String(app._id);
     const fixedConnection = Boolean(params.connectionId);
     const stagingId = params.connectionId ?? `stg_${randomToken(16)}`;
+    // Another CLI has a sandbox of its own, so what is in the shared one doesn't matter to it.
     const hadAccount = fixedConnection
-      ? Boolean(await ProviderAccount.exists({ userId: stagingId }))
+      ? Boolean(
+          await ProviderAccount.exists({
+            userId: stagingId,
+            provider: isAgent(providerId) ? providerId : { $in: [...DEFAULT_PROVIDERS] },
+          }),
+        )
       : false;
 
     const flowToken = randomToken(32);
@@ -512,9 +540,13 @@ export function createKit(
     };
     const cleanupStaging = async () => {
       if (attempt.authorize?.fixedConnection) {
-        const hasAny = await ProviderAccount.exists({ userId: attempt.userId });
+        const hasAny = await ProviderAccount.exists({
+          userId: attempt.userId,
+          provider: isAgent(providerId) ? providerId : { $in: [...DEFAULT_PROVIDERS] },
+        });
         if (hasAny) return;
       }
+      if (isAgent(providerId)) return void (await cli?.removeAgent(attempt.userId, providerId).catch(() => {}));
       await cli?.remove(attempt.userId, providerId as CliTool).catch(() => {});
     };
 
@@ -538,7 +570,8 @@ export function createKit(
       // Canonical connection ID: derived directly from (appId, provider email/subject) so the
       // same person automatically shares ONE container across Claude & Codex without needing user_id.
       const identityKey =
-        identity.email?.trim().toLowerCase() || `${providerId}:${identity.subject}`;
+        (EMAIL_IS_PROOF.has(providerId) && identity.email?.trim().toLowerCase()) ||
+        `${providerId}:${identity.subject}`;
       const connectionId = authorize.fixedConnection
         ? attempt.userId
         : `con_${createHash("sha256").update(`${authorize.appId}:${identityKey}`).digest("base64url").slice(0, 32)}`;
@@ -554,7 +587,9 @@ export function createKit(
         throw userLimitError();
 
       if (cli && attempt.userId !== connectionId) {
-        tokens.accessToken = await cli.promote(attempt.userId, connectionId, providerId as CliTool);
+        tokens.accessToken = isAgent(providerId)
+          ? await cli.promoteAgent(attempt.userId, connectionId, providerId)
+          : await cli.promote(attempt.userId, connectionId, providerId as CliTool);
       }
 
       const account = await ProviderAccount.findOneAndUpdate(
@@ -847,7 +882,8 @@ export function createKit(
     const primaryAccount =
       accounts.find((acc) => String(acc._id) === primary.providerAccountId) ?? accounts[0];
     if (!primaryAccount) throw reconnectError();
-    const email = primaryAccount.email ?? accounts.find((acc) => acc.email)?.email ?? null;
+    const proven = accounts.find((acc) => acc.email && EMAIL_IS_PROOF.has(acc.provider));
+    const email = (EMAIL_IS_PROOF.has(primaryAccount.provider) && primaryAccount.email) || proven?.email || primaryAccount.email || null;
     const name =
       primaryAccount.name ??
       accounts.find((acc) => acc.name)?.name ??
@@ -860,7 +896,7 @@ export function createKit(
       id: primary.connectionId,
       provider_user_id: primaryAccount.subject,
       email,
-      email_verified: Boolean(email),
+      email_verified: Boolean(proven),
       name,
       username,
       plan: primaryAccount.plan ?? null,
@@ -966,7 +1002,7 @@ export function createKit(
 
   return {
     config,
-    providers: Object.keys(providers) as ProviderId[],
+    providers: PROVIDER_IDS.filter((id) => providers[id]),
     sandboxName: sandbox?.name ?? "off",
     ensureSystemApp,
     usage,
@@ -1007,17 +1043,22 @@ export function createKit(
     finishCliLoginByFlow: async (flowToken: string | undefined, params: URLSearchParams) =>
       (flowToken && (await cliLogin?.finish(sha256(flowToken), params))) ||
       `${config.webUrl}/connect?error=cli_signed_out`,
-    cliLoginStatus: async (flowToken: string | undefined): Promise<CliLoginStatus> =>
-      flowToken && cliLogin
-        ? cliLogin.status(sha256(flowToken))
-        : { status: "failed", message: "This sign-in expired. Start again." },
+    cliLoginStatus: async (flowToken: string | undefined): Promise<CliLoginStatus> => {
+      const flow = flowToken && sha256(flowToken);
+      if (flow && agentSignIn?.has(flow)) return agentSignIn.status(flow);
+      if (flow && cliLogin) return cliLogin.status(flow);
+      return { status: "failed", message: "This sign-in expired. Start again." };
+    },
     submitCliLoginCode: async (flowToken: string | undefined, code: string) => {
       if (!flowToken || !cliLogin)
         throw new GatewayError(400, "attempt_expired", "This sign-in expired. Start again.");
-      return cliLogin.submitCode(sha256(flowToken), code);
+      const flow = sha256(flowToken);
+      return agentSignIn?.has(flow) ? agentSignIn.submit(flow, code) : cliLogin.submitCode(flow, code);
     },
     cancelCliLogin: (flowToken: string | undefined) => {
-      if (flowToken && cliLogin) cliLogin.cancel(sha256(flowToken));
+      if (!flowToken) return;
+      agentSignIn?.cancel(sha256(flowToken));
+      cliLogin?.cancel(sha256(flowToken));
     },
     getUserInfo,
     listModels,

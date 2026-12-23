@@ -1,6 +1,7 @@
+import type { ProviderId } from "../catalog";
 import type { ChatEvent, ChatRequest } from "../chat";
 
-export type ProviderId = "claude" | "codex";
+export type { ProviderId } from "../catalog";
 
 export type TokenSet = {
   accessToken: string;
@@ -46,10 +47,18 @@ export type ChatResult =
   | { kind: "events"; events: AsyncGenerator<ChatEvent> }
   | { kind: "raw"; response: Response };
 
+/** What the person does next. */
 export type StartStep =
+  /** Goes to the provider, which sends them back. */
   | { kind: "redirect"; url: string }
+  /** Opens the page, approves and brings its code back. */
   | { kind: "code"; url: string }
-  | { kind: "device"; url: string; userCode: string };
+  /** Opens the page and enters, or confirms, this code there. */
+  | { kind: "device"; url: string; userCode: string }
+  /** Opens the page and approves. */
+  | { kind: "link"; url: string }
+  /** Creates an API key at this address and pastes it. */
+  | { kind: "key"; url: string };
 
 export interface Provider {
   id: ProviderId;
