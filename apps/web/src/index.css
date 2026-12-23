@@ -30,6 +30,7 @@
   .nav .logo { font-weight: 700; font-size: 20px; letter-spacing: -.04em; text-decoration: none; }
   .nav nav { display: flex; gap: 28px; margin-left: auto; }
   .nav nav a, .nav nav button { color: var(--quiet); padding: 10px 0; cursor: pointer; transition: color .15s; }
+  .nav nav .github { display: inline-flex; align-items: center; gap: 8px; }
   .nav nav a:hover, .nav nav button:hover, .nav nav a.active { color: var(--ink); }
 
   .btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 54px; padding: 0 24px; border-radius: 10px; background: var(--lime); color: var(--dark); font-weight: 600; letter-spacing: -.015em; white-space: nowrap; cursor: pointer; transition: background-color .15s, transform .15s; }
@@ -82,6 +83,8 @@
   .final .stage { flex: 1; min-height: clamp(170px, 32vh, 360px); width: min(100%, 640px); margin: 0 auto clamp(24px, 5vh, 60px); }
   .final .btn { background: var(--dark); color: var(--lime); }
   .final .btn:hover { background: #1b2c20; }
+  .final .btn.outline { background: transparent; color: var(--dark); box-shadow: inset 0 0 0 1.5px var(--dark); }
+  .final .btn.outline:hover { background: rgb(11 20 14 / .1); }
   .final :focus-visible { outline-color: var(--dark); }
 
   /* inner pages */
@@ -124,7 +127,6 @@
   .pick input { accent-color: var(--lime); width: 20px; height: 20px; flex: none; }
   .pick b { display: block; font-weight: 600; }
   .pick small { font-size: 16px; color: var(--quiet); overflow-wrap: anywhere; }
-  .can { display: grid; gap: 10px; margin-top: 4px; padding: 18px 0; border-block: 1px solid var(--rule); font-size: 17px; }
 
   /* console shell (RefCat MCP: Grok API Console + OpenAI Platform Settings + Firecrawl + RefCat CrmSidebar) */
   .cs-shell { height: 100svh; display: flex; overflow: hidden; background: var(--ground); color: var(--ink); font-size: 14px; line-height: 1.45; }
@@ -347,29 +349,57 @@
   .fine a, .foot a, .legal a { color: var(--ink); text-decoration: underline; text-underline-offset: .2em; }
   .fine code { font: 500 13px "JetBrains Mono", monospace; color: var(--ink); }
 
-  /* remote sign-in card (Codex device-code & Claude code paste) */
-  .remote-card { display: grid; gap: 20px; padding: 20px; border: 1px solid var(--rule); border-radius: 14px; background: rgb(13 23 20 / .88); }
-  .remote-step { display: grid; gap: 10px; }
-  .remote-step-label { display: flex; align-items: center; gap: 9px; font-size: 15px; font-weight: 600; color: var(--ink); }
-  .remote-num { width: 22px; height: 22px; border-radius: 999px; background: rgb(198 242 122 / .14); color: var(--lime); font: 600 12px/1 "JetBrains Mono", monospace; display: inline-grid; place-items: center; flex: none; }
-  .device-code-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 14px 14px 18px; border: 1px solid var(--edge); border-radius: 10px; background: var(--ground); }
-  .device-code { font: 600 clamp(18px, 4.6vw, 28px)/1.1 "JetBrains Mono", monospace; letter-spacing: .08em; white-space: nowrap; color: var(--ink); user-select: all; }
-  .solo .remote-copy { width: auto; flex: none; }
-  .remote-wait { display: flex; align-items: center; gap: 10px; font-size: 15px; color: var(--quiet); }
-  .remote-dot { width: 9px; height: 9px; border-radius: 999px; background: var(--lime); flex: none; animation: remote-pulse 1.6s ease-in-out infinite; }
-  @keyframes remote-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.82); } }
-  .solo .remote-form { margin-top: 0; gap: 12px; }
-  .solo .remote-form .field > span { display: flex; margin-bottom: 10px; }
-  .solo .remote-form input { font: 400 15px "JetBrains Mono", monospace; }
-  .remote-foot { display: flex; flex-wrap: wrap; gap: 10px 24px; align-items: center; }
+  /* the sign-in page that an app's own users see */
+  .connect { min-height: 100svh; display: grid; align-content: center; justify-items: center; gap: 20px; padding: 32px 20px; }
+  .connect-sheet { width: min(100%, 480px); border: 1px solid var(--rule); border-radius: 20px; background: var(--panel); overflow: hidden; }
+  .connect-link { display: flex; align-items: center; gap: 18px; padding: 30px 32px; background: var(--lime); }
+  .connect-tile { flex: none; width: 64px; height: 64px; display: grid; place-items: center; border-radius: 16px; background: var(--dark); color: var(--ink); font-size: 32px; font-weight: 700; letter-spacing: -.04em; }
+  .connect-tile.is-claude { background: #f3efe6; }
+  .connect-tile.is-codex { background: #000; color: #fff; }
+  .connect-tiles { display: flex; gap: 8px; }
+  .connect-dots { flex: 1; min-width: 0; height: auto; fill: var(--dark); }
+  .connect-dots circle { opacity: .2; transition: opacity .25s; }
+  .connect-dots .is-on { opacity: 1; }
+  .connect-link.is-waiting circle:not(.is-on) { animation: connect-wave 1.5s ease-in-out infinite; }
+  @keyframes connect-wave { 0%, 60%, 100% { opacity: .2; } 25% { opacity: .75; } }
+  .connect-body { padding: 30px 32px 26px; }
+  .connect h1 { font-size: 34px; line-height: 1.08; overflow-wrap: anywhere; }
+  .connect-to { margin-top: 10px; color: var(--quiet); overflow-wrap: anywhere; }
+  .connect-to b { font-weight: 600; color: var(--ink); }
+  .connect-steps, .connect-steps form { display: grid; gap: 14px; }
+  .connect-steps { margin-top: 26px; }
+  .connect-steps form { margin-top: 10px; }
+  .connect-steps .btn { width: 100%; }
+  .connect-steps .btn.ghost[disabled] { cursor: default; }
+  .connect-steps input { font: 400 16px "JetBrains Mono", monospace; letter-spacing: 0; background: var(--ground); }
+  .connect-about { display: grid; gap: 8px; margin-top: 6px; font-size: 14px; line-height: 1.5; color: var(--quiet); }
+  .connect-about a, .connect-exits button { color: var(--ink); text-decoration: underline; text-underline-offset: .2em; }
+  .connect-exits { display: flex; flex-wrap: wrap; gap: 0 24px; margin-top: 16px; font-size: 15px; }
+  .connect-exits button { min-height: 44px; cursor: pointer; }
+  .device { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 12px; padding: 14px 10px 16px 18px; border: 1px solid var(--edge); border-radius: 12px; background: var(--ground); }
+  .device > span { font-size: 14px; color: var(--quiet); }
+  .device code { grid-row: 2; grid-column: 1 / -1; font: 400 clamp(28px, 9vw, 42px)/1.15 "JetBrains Mono", monospace; letter-spacing: .02em; white-space: nowrap; user-select: all; }
+  .device button { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 10px; font-size: 14px; font-weight: 600; color: var(--lime); cursor: pointer; }
+  .connect-foot { width: min(100%, 480px); font-size: 14px; color: var(--quiet); }
+  .connect-foot > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 20px; }
+  .connect-foot nav { display: flex; gap: 20px; }
+  .connect-foot a { display: inline-flex; align-items: center; min-height: 44px; }
+  .connect-foot a:hover { color: var(--ink); }
+  .connect-foot p { margin-top: 4px; font-size: 12.5px; line-height: 1.5; }
+  .powered { gap: 7px; }
+  .powered b { font-size: 17px; font-weight: 700; letter-spacing: -.04em; color: var(--ink); }
 
   .foot { position: relative; z-index: 1; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px 48px; padding: 28px var(--gut); border-top: 1px solid var(--rule); background: var(--ground); font-size: 14px; color: var(--quiet); }
   .foot p { flex: 1 1 420px; max-width: 78ch; }
-  .foot nav { display: flex; gap: 22px; }
+  .foot nav { display: flex; flex-wrap: wrap; gap: 8px 22px; }
   .solo + .foot { margin-top: -1px; }
   .solo:has(+ .foot) { min-height: calc(100svh - 100px); }
 
   .open dt.with-mark { display: flex; align-items: center; gap: 12px; }
+
+  .source { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: clamp(28px, 5vw, 88px); align-items: center; padding: 12vh var(--gut); background: var(--ground); border-top: 1px solid var(--rule); }
+  .source h2 { font-size: clamp(40px, 4.6vw, 72px); }
+  .source .lead { margin: 20px 0 28px; max-width: 34em; color: var(--quiet); }
 
   .pricing { position: relative; z-index: 1; padding: 12vh var(--gut); background: var(--ground); border-top: 1px solid var(--rule); }
   .pricing h2 { font-size: clamp(40px, 4.6vw, 72px); max-width: 15em; }
@@ -410,7 +440,17 @@
   .cs-legal a { text-decoration: underline; text-underline-offset: 3px; }
   .cs-badge .mark { margin-right: 6px; }
 
+  @media (max-width: 480px) {
+    .connect { padding: 16px 12px; }
+    .connect-link { padding: 22px 20px; gap: 14px; }
+    .connect-tile { width: 54px; height: 54px; border-radius: 14px; }
+    .connect-body { padding: 24px 20px 18px; }
+    .connect h1 { font-size: 30px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .connect-link circle { animation: none !important; } }
   @media (max-width: 860px) {
+    .source { grid-template-columns: minmax(0, 1fr); }
+    .nav nav .github span { display: none; }
     .plans { grid-template-columns: minmax(0, 1fr); }
     .plans > li, .plans > li:first-child, .plans > li:last-child { padding: 28px 0; border-left: 0; }
     .plans > li + li { border-top: 1px solid var(--rule); }

@@ -19,6 +19,9 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { GitHubMark } from "@/components/github-link";
+import { GITHUB_URL } from "@/lib/site";
+
 export type ConsoleSection = "overview" | "apps" | "connections" | "docs" | "billing";
 
 type NavItem = {
@@ -123,6 +126,18 @@ export function ConsoleSidebar(props: Props) {
               <span className="cs-nav-label">Notepad demo</span>
             </a>
             )}
+            <a
+              href={GITHUB_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="cs-nav-item"
+              title={open ? undefined : "GitHub"}
+            >
+              <span className="cs-nav-icon">
+                <GitHubMark size={17} />
+              </span>
+              <span className="cs-nav-label">GitHub</span>
+            </a>
             <Link to="/" className="cs-nav-item" title={open ? undefined : "Back to site"}>
               <ArrowLeft className="cs-nav-icon" strokeWidth={1.6} />
               <span className="cs-nav-label">Back to site</span>

@@ -3,6 +3,7 @@ import { PLAN_LIST } from "@oauth/auth/plans";
 import { useEffect, useRef } from "react";
 
 import Footer from "@/components/footer";
+import { GitHubLink } from "@/components/github-link";
 import { ProviderLogo } from "@/components/provider-button";
 import { type Stage, createSwarm, shapes } from "@/lib/swarm";
 
@@ -84,9 +85,7 @@ function Landing() {
               <Link to="/dashboard" className="btn">
                 Open the console
               </Link>
-              <a href="#how" className="btn ghost">
-                See how it works
-              </a>
+              <GitHubLink className="btn ghost" label="View on GitHub" />
             </div>
           </div>
         </div>
@@ -167,6 +166,22 @@ function Landing() {
         </div>
       </section>
 
+      <section className="source" id="open-source">
+        <div>
+          <h2>Read the code, or run it yourself.</h2>
+          <p className="lead">
+            aiuth is open source under the MIT license: the sign-in, the API, the sandbox and this
+            website. Host it with Docker on your own server, or use ours.
+          </p>
+          <GitHubLink className="btn" label="View on GitHub" />
+        </div>
+        <pre className="code">
+          <code>
+            {"git clone https://github.com/fountaii/aiuth.git\ncd aiuth\nbun install\nbun run setup\nbun run db:start\nbun run sandbox:build\nbun run seed:example\nbun run dev"}
+          </code>
+        </pre>
+      </section>
+
       <section className="pricing" id="pricing">
         <h2>Free while you build. $19 when you launch.</h2>
         <p className="lead">
@@ -218,6 +233,7 @@ function Landing() {
               <Link to="/dashboard" className="btn">
                 Open the console
               </Link>
+              <GitHubLink className="btn outline" label="View on GitHub" />
             </div>
           </div>
         </div>

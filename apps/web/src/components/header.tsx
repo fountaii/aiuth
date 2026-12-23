@@ -1,6 +1,7 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
+import { GitHubLink } from "@/components/github-link";
 import { authClient } from "@/lib/auth-client";
 import { queryClient } from "@/utils/trpc";
 
@@ -9,7 +10,6 @@ export default function Header() {
   const { data: session } = authClient.useSession();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const home = pathname === "/";
-  const endUserFlow = pathname === "/connect";
   const inConsole = pathname.startsWith("/dashboard");
   const [place, setPlace] = useState("");
 
@@ -24,8 +24,8 @@ export default function Header() {
     return () => removeEventListener("scroll", look);
   }, [home]);
 
-  // The console shell owns its own sidebar and top bar.
-  if (inConsole) return null;
+  // The console has its own sidebar, and the sign-in page belongs to the customer's app.
+  if (inConsole || pathname === "/connect") return null;
 
   const signOut = async () => {
     await authClient.signOut();
@@ -38,37 +38,36 @@ export default function Header() {
       <Link to="/" className="logo">
         aiuth
       </Link>
-      {!endUserFlow && (
-        <nav aria-label="Main">
-          {home && (
-            <>
-              <a className="sect" href="#how">
-                How it works
-              </a>
-              <a className="sect" href="#providers">
-                Providers
-              </a>
-              <a className="sect" href="#pricing">
-                Pricing
-              </a>
-            </>
-          )}
-          {session ? (
-            <>
-              <Link to="/dashboard" activeProps={{ className: "active" }}>
-                Console
-              </Link>
-              <button type="button" onClick={signOut}>
-                Sign out
-              </button>
-            </>
-          ) : (
-            <Link to="/login" activeProps={{ className: "active" }}>
-              Sign in
+      <nav aria-label="Main">
+        {home && (
+          <>
+            <a className="sect" href="#how">
+              How it works
+            </a>
+            <a className="sect" href="#providers">
+              Providers
+            </a>
+            <a className="sect" href="#pricing">
+              Pricing
+            </a>
+          </>
+        )}
+        <GitHubLink className="github" />
+        {session ? (
+          <>
+            <Link to="/dashboard" activeProps={{ className: "active" }}>
+              Console
             </Link>
-          )}
-        </nav>
-      )}
+            <button type="button" onClick={signOut}>
+              Sign out
+            </button>
+          </>
+        ) : (
+          <Link to="/login" activeProps={{ className: "active" }}>
+            Sign in
+          </Link>
+        )}
+      </nav>
     </header>
   );
 }

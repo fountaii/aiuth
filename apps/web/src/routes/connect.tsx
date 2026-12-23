@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { Check, Copy, ExternalLink } from "lucide-react";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { AppWindow, Check, Copy } from "lucide-react";
+import { type FormEvent, type MouseEvent, useEffect, useRef, useState } from "react";
 import z from "zod";
 
-import Footer from "@/components/footer";
+import { ConnectShell } from "@/components/connect-shell";
 import { ProviderButton, ProviderLogo } from "@/components/provider-button";
+import { copyText, openProviderWindow } from "@/lib/browser";
 import {
   ConnectFlowError,
   type ConnectStep,
@@ -64,7 +65,7 @@ function Connect() {
   const [opened, setOpened] = useState(false);
   const autoStarted = useRef(false);
   const codeInputRef = useRef<HTMLInputElement>(null);
-  const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const popup = useRef<Window | null>(null);
   const last = lastProvider.get();
 
   const returnTo = () => {
@@ -74,7 +75,13 @@ function Connect() {
     return url.pathname + url.search;
   };
 
+  const closePopup = () => {
+    popup.current?.close();
+    popup.current = null;
+  };
+
   const launch = async (providerId: ProviderId) => {
+    closePopup();
     setBusy(providerId);
     setError("");
     setRemote(null);
@@ -94,6 +101,8 @@ function Connect() {
       }
       setBusy("");
       setRemote({ provider: providerId, step });
+      // Works while the browser still counts the click. If not, opening the provider copies it.
+      if (step.kind === "device") void copyCode(step.userCode);
     } catch (cause) {
       setBusy("");
       setError(cause instanceof Error ? cause.message : "Something failed. Try again.");
@@ -101,6 +110,7 @@ function Connect() {
   };
 
   const cancelAndGoBack = async () => {
+    closePopup();
     setBusy("deny");
     setError("");
     try {
@@ -114,6 +124,7 @@ function Connect() {
   };
 
   const switchProvider = () => {
+    closePopup();
     void cancelConnectFlow();
     setRemote(null);
     setCodeInput("");
@@ -123,11 +134,22 @@ function Connect() {
     setError("");
   };
 
-  const copyCode = (value: string) => {
-    void navigator.clipboard?.writeText(value).catch(() => {});
-    setCopied(true);
-    clearTimeout(copyTimer.current);
-    copyTimer.current = setTimeout(() => setCopied(false), 2000);
+  const copyCode = async (value: string) => setCopied(await copyText(value));
+
+  const openProvider = (event: MouseEvent) => {
+    if (!remote) return;
+    if (remote.step.kind === "device") void copyCode(remote.step.userCode);
+    setOpened(true);
+    // Let people who ask for a tab have one.
+    if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (popup.current && !popup.current.closed) {
+      event.preventDefault();
+      popup.current.focus();
+      return;
+    }
+    popup.current = openProviderWindow(remote.step.url);
+    // If the browser blocks the window, the link still opens a tab.
+    if (popup.current) event.preventDefault();
   };
 
   // Supports direct buttons like `/connect?client_id=app_...&provider=claude`.
@@ -138,7 +160,7 @@ function Connect() {
     void launch(search.provider as ProviderId);
   }, [info.data, search.provider, search.error]);
 
-  // Polls the server while the person finishes Codex device-code approval in another tab.
+  // Polls the server while the person finishes Codex device-code approval in the other window.
   useEffect(() => {
     if (remote?.step.kind !== "device" || deviceError) return;
     let stopped = false;
@@ -147,6 +169,7 @@ function Connect() {
       const result = await pollConnectStatus();
       if (stopped) return;
       if (result.status === "ready") {
+        closePopup();
         setBusy(remote.provider);
         location.assign(result.url);
         return;
@@ -172,8 +195,6 @@ function Connect() {
     return () => window.removeEventListener("focus", onFocus);
   }, [remote, opened]);
 
-  useEffect(() => () => clearTimeout(copyTimer.current), []);
-
   const handleSubmitCode = async (event: FormEvent) => {
     event.preventDefault();
     if (!remote || remote.step.kind !== "code" || submitting || codeExpired) return;
@@ -186,6 +207,7 @@ function Connect() {
     setCodeError("");
     try {
       const { url } = await submitConnectCode(value);
+      closePopup();
       setBusy(remote.provider);
       location.assign(url);
     } catch (cause) {
@@ -202,275 +224,245 @@ function Connect() {
 
   if (info.isError)
     return (
-      <main className="solo">
-        <div>
-          <h1>This request isn’t valid.</h1>
-          <p>{info.error.message} Go back to the app and try again.</p>
-        </div>
-      </main>
+      <ConnectShell>
+        <h1>This request isn’t valid.</h1>
+        <p className="connect-to">{info.error.message} Go back to the app and try again.</p>
+      </ConnectShell>
     );
   if (!info.data)
     return (
-      <main className="solo">
+      <ConnectShell>
         <p className="msg" role="status">
           Checking the request…
         </p>
-      </main>
+      </ConnectShell>
     );
+
+  const { appName, returnsTo, providers, connectedProviders } = info.data;
 
   if (busy && busy !== "deny") {
-    const label = PROVIDERS[busy as ProviderId]?.name ?? busy;
+    const id = busy as ProviderId;
+    const { name, vendor } = PROVIDERS[id];
     return (
-      <main className="solo">
-        <div>
-          <h1>{remote ? `Finishing ${label} sign-in…` : `Opening ${label}…`}</h1>
-          <p>
+      <ConnectShell appName={appName} providers={[id]} progress={remote ? 1 : 0.25} waiting>
+        <div role="status">
+          <h1>{remote ? `Finishing ${name} sign-in…` : `Opening ${name}…`}</h1>
+          <p className="connect-to">
             {remote
-              ? `Connecting your ${label} account and returning to ${info.data.returnsTo}.`
-              : `In a few seconds you’ll approve ${info.data.appName} on ${PROVIDERS[busy as ProviderId]?.vendor}’s official page.`}
+              ? `Connecting your ${name} account and returning to ${returnsTo}.`
+              : `In a few seconds you’ll approve the sign-in on ${vendor}’s official page.`}
           </p>
         </div>
-      </main>
+      </ConnectShell>
     );
   }
+
+  const leave = (
+    <button type="button" disabled={Boolean(busy)} onClick={() => void cancelAndGoBack()}>
+      Cancel and go back
+    </button>
+  );
 
   if (remote) {
-    const meta = PROVIDERS[remote.provider];
-    return (
-      <>
-        <main className="solo">
-          <div>
-            <h1>Finish signing in with {meta.name}</h1>
-            <p>
-              {remote.step.kind === "device"
-                ? `Approve ${info.data.appName} on ${meta.vendor}’s official page with this one-time code, then you’ll return to ${info.data.returnsTo} automatically.`
-                : `Approve ${info.data.appName} on ${meta.vendor}’s official page, then paste the code it gives you below.`}
-            </p>
-            <div className="stack">
-              {remote.step.kind === "device" ? (
-                <div className="remote-card">
-                  <div className="remote-step">
-                    <span className="remote-step-label">
-                      <span className="remote-num">1</span>
-                      Copy your one-time code
-                    </span>
-                    <div className="device-code-row">
-                      <code className="device-code" data-testid="device-code">
-                        {remote.step.userCode}
-                      </code>
-                      <button
-                        type="button"
-                        className="btn ghost small remote-copy"
-                        onClick={() => copyCode(remote.step.kind === "device" ? remote.step.userCode : "")}
-                      >
-                        {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
-                        {copied ? "Copied" : "Copy"}
-                      </button>
-                    </div>
-                  </div>
-                  <div className="remote-step">
-                    <span className="remote-step-label">
-                      <span className="remote-num">2</span>
-                      Open {meta.vendor} and enter the code
-                    </span>
-                    <a
-                      href={remote.step.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="provider is-codex"
-                      onClick={() => copyCode(remote.step.kind === "device" ? remote.step.userCode : "")}
-                    >
-                      <ProviderLogo id="codex" />
-                      <span className="provider-name">Copy code &amp; open {meta.vendor}</span>
-                      <ExternalLink size={18} aria-hidden="true" />
-                    </a>
-                  </div>
-                  {deviceError ? (
-                    <div className="remote-step">
-                      <p className="msg bad" role="alert">
-                        {deviceError}
-                      </p>
-                      <button
-                        type="button"
-                        className="btn"
-                        onClick={() => void launch(remote.provider)}
-                      >
-                        Get a new code
-                      </button>
-                    </div>
-                  ) : (
-                    <p className="remote-wait" role="status">
-                      <span className="remote-dot" aria-hidden="true" />
-                      Waiting for approval on {meta.vendor}…
-                    </p>
-                  )}
-                </div>
-              ) : (
-                <div className="remote-card">
-                  <div className="remote-step">
-                    <span className="remote-step-label">
-                      <span className="remote-num">1</span>
-                      Approve on {meta.vendor}’s page
-                    </span>
-                    <a
-                      href={remote.step.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="provider is-claude"
-                      onClick={() => setOpened(true)}
-                    >
-                      <ProviderLogo id="claude" />
-                      <span className="provider-name">Open {meta.name}</span>
-                      <ExternalLink size={18} aria-hidden="true" />
-                    </a>
-                  </div>
-                  <form className="remote-form" onSubmit={(event) => void handleSubmitCode(event)}>
-                    <label className="field" htmlFor="claude-auth-code">
-                      <span className="remote-step-label">
-                        <span className="remote-num">2</span>
-                        Paste the authentication code
-                      </span>
-                      <input
-                        id="claude-auth-code"
-                        ref={codeInputRef}
-                        type="text"
-                        value={codeInput}
-                        onChange={(event) => {
-                          setCodeInput(event.target.value);
-                          if (codeError && !codeExpired) setCodeError("");
-                        }}
-                        placeholder="Paste code from Claude (includes #)"
-                        autoComplete="off"
-                        autoCapitalize="off"
-                        autoCorrect="off"
-                        spellCheck={false}
-                        disabled={submitting || codeExpired}
-                        aria-invalid={Boolean(codeError)}
-                      />
-                    </label>
-                    <p className="fine">
-                      After clicking Authorize on Claude, click Copy Code and paste the full value
-                      here, including the <code>#</code> in the middle.
-                    </p>
-                    {codeError && (
-                      <p className="msg bad" role="alert">
-                        {codeError}
-                      </p>
-                    )}
-                    {codeExpired ? (
-                      <button
-                        type="button"
-                        className="btn"
-                        onClick={() => void launch(remote.provider)}
-                      >
-                        Get a new link
-                      </button>
-                    ) : (
-                      <button
-                        type="submit"
-                        className="btn"
-                        disabled={submitting || !codeInput.trim()}
-                      >
-                        {submitting ? "Verifying code…" : "Continue"}
-                      </button>
-                    )}
-                  </form>
-                </div>
-              )}
-              <div className="remote-foot">
-                {info.data.providers.length > 1 && (
-                  <button type="button" className="link msg" onClick={switchProvider}>
-                    Use another provider
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="link msg"
-                  disabled={Boolean(busy)}
-                  onClick={() => void cancelAndGoBack()}
-                >
-                  Cancel and go back
-                </button>
-              </div>
-            </div>
-          </div>
-        </main>
-        <Footer />
-      </>
+    const { provider, step } = remote;
+    const { name, vendor } = PROVIDERS[provider];
+    const isDevice = step.kind === "device";
+    // What people read at the top of the page that opens.
+    const site = isDevice ? vendor : name;
+    const openLink = (
+      <a
+        href={step.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={opened ? "btn ghost" : `provider is-${provider}`}
+        onClick={openProvider}
+      >
+        {!opened && <ProviderLogo id={provider} />}
+        <span className={opened ? undefined : "provider-name"}>
+          {opened
+            ? `Open ${site} again`
+            : isDevice && !copied
+              ? `Copy code and open ${site}`
+              : `Open ${site}`}
+        </span>
+        <AppWindow size={18} aria-hidden="true" />
+      </a>
     );
-  }
-
-  return (
-    <>
-    <main className="solo">
-      <div>
-        <h1>Sign in to {info.data.appName}</h1>
-        <p>
-          You approve on the provider’s official page and come right back to {info.data.returnsTo}.
+    return (
+      <ConnectShell
+        appName={appName}
+        providers={[provider]}
+        progress={opened ? 0.75 : 0.5}
+        waiting={opened && !deviceError && !codeExpired}
+      >
+        <h1>Sign in with {name}</h1>
+        <p className="connect-to">
+          to continue to <b>{appName}</b>
         </p>
-        <div className="stack">
-          <div className="can">
-            {info.data.console ? (
-              <p>
-                aiuth reads your name, email and provider user ID, then deletes the provider sign-in.
-              </p>
+        {step.kind === "device" ? (
+          <div className="connect-steps">
+            <div className="device">
+              <span id="device-label">Your one-time code</span>
+              <code data-testid="device-code" aria-labelledby="device-label">
+                {step.userCode}
+              </code>
+              <button type="button" onClick={() => void copyCode(step.userCode)}>
+                {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
+                <span aria-live="polite">{copied ? "Copied" : "Copy code"}</span>
+              </button>
+            </div>
+            {deviceError ? (
+              <>
+                <p className="msg bad" role="alert">
+                  {deviceError}
+                </p>
+                <button type="button" className="btn" onClick={() => void launch(provider)}>
+                  Get a new code
+                </button>
+              </>
             ) : (
               <>
-                <p>
-                  {info.data.connectedProviders.length > 0
-                    ? `Already connected: ${info.data.connectedProviders
-                        .map((id) => PROVIDERS[id].name)
-                        .join(", ")}. The new provider joins the same private container.`
-                    : `${info.data.appName} will get your name, email and plan, and can send requests to your AI account. They count toward your own usage limits.`}
-                </p>
-                <p>
-                  Your provider sign-in stays in a private container and is deleted when you
-                  disconnect. The app never sees your password.
+                {openLink}
+                <p className="fine" role="status">
+                  {opened
+                    ? `Waiting for your approval. Paste the code in ${vendor}’s window and this page continues by itself.`
+                    : `Paste the code in the window that opens. Only use it if you started this sign-in from ${appName}.`}
                 </p>
               </>
             )}
           </div>
-          {error && (
-            <p className="msg bad" role="alert">
-              {error}
-            </p>
+        ) : (
+          <div className="connect-steps">
+            {!codeExpired && openLink}
+            <form onSubmit={(event) => void handleSubmitCode(event)}>
+              <label className="field" htmlFor="claude-auth-code">
+                <span>Code from {site}</span>
+                <input
+                  id="claude-auth-code"
+                  ref={codeInputRef}
+                  type="text"
+                  value={codeInput}
+                  onChange={(event) => {
+                    setCodeInput(event.target.value);
+                    if (codeError && !codeExpired) setCodeError("");
+                  }}
+                  placeholder="Paste it here"
+                  autoComplete="off"
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  disabled={submitting || codeExpired}
+                  aria-invalid={Boolean(codeError)}
+                  aria-describedby="claude-auth-help"
+                />
+              </label>
+              {codeError ? (
+                <p className="msg bad" role="alert" id="claude-auth-help">
+                  {codeError}
+                </p>
+              ) : (
+                <p className="fine" id="claude-auth-help">
+                  In the window that opens, choose Authorize and then Copy Code. Paste all of it,
+                  including the <code>#</code> in the middle.
+                </p>
+              )}
+              {codeExpired ? (
+                <button type="button" className="btn" onClick={() => void launch(provider)}>
+                  Get a new link
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  className={opened || codeInput ? "btn" : "btn ghost"}
+                  disabled={submitting || !codeInput.trim()}
+                >
+                  {submitting ? "Verifying code…" : "Continue"}
+                </button>
+              )}
+            </form>
+          </div>
+        )}
+        {error && (
+          <p className="msg bad" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="connect-exits">
+          {providers.length > 1 && (
+            <button type="button" onClick={switchProvider}>
+              Use another provider
+            </button>
           )}
-          {info.data.providers.length === 0 ? (
-            <p className="msg bad" role="alert">
-              No provider is available right now. Try again later.
+          {leave}
+        </div>
+      </ConnectShell>
+    );
+  }
+
+  return (
+    <ConnectShell appName={appName} providers={providers}>
+      <h1>Sign in to {appName}</h1>
+      <p className="connect-to">
+        with your own AI account, then return to <b>{returnsTo}</b>
+      </p>
+      <div className="connect-steps">
+        {error && (
+          <p className="msg bad" role="alert">
+            {error}
+          </p>
+        )}
+        {providers.length === 0 ? (
+          <p className="msg bad" role="alert">
+            No provider is available right now. Try again later.
+          </p>
+        ) : (
+          <div className="providers">
+            {providers.map((id) => (
+              <ProviderButton
+                key={id}
+                id={id}
+                lastUsed={last === id}
+                tag={connectedProviders.includes(id) ? "Connected" : undefined}
+                disabled={Boolean(busy)}
+                onClick={() => void launch(id)}
+              />
+            ))}
+          </div>
+        )}
+        <div className="connect-about">
+          {info.data.console ? (
+            <p>
+              aiuth reads your name, email and provider user ID, then deletes the provider sign-in.
             </p>
           ) : (
-            <div className="providers">
-              {info.data.providers.map((id) => (
-                <ProviderButton
-                  key={id}
-                  id={id}
-                  lastUsed={last === id}
-                  tag={info.data.connectedProviders.includes(id) ? "Connected" : undefined}
-                  disabled={Boolean(busy)}
-                  onClick={() => void launch(id)}
-                />
-              ))}
-            </div>
+            <>
+              <p>
+                {connectedProviders.length > 0
+                  ? `Already connected: ${connectedProviders
+                      .map((id) => PROVIDERS[id].name)
+                      .join(", ")}. The new provider joins the same private container.`
+                  : `${appName} will get your name, email and plan, and can send requests to your AI account. They count toward your own usage limits.`}
+              </p>
+              <p>
+                Your provider sign-in stays in a private container and is deleted when you
+                disconnect. The app never sees your password.
+              </p>
+            </>
           )}
-          <p className="fine">
-            By continuing you agree to the <Link to="/terms">Terms of Use</Link> and{" "}
-            <Link to="/privacy">Privacy Policy</Link> of aiuth.
-          </p>
-          <p className="msg">
-            <button
-              type="button"
-              className="link"
-              disabled={Boolean(busy)}
-              onClick={() => void cancelAndGoBack()}
-            >
-              Cancel and go back
-            </button>
+          <p>
+            By continuing you agree to the{" "}
+            <Link to="/terms" target="_blank">
+              Terms of Use
+            </Link>{" "}
+            and{" "}
+            <Link to="/privacy" target="_blank">
+              Privacy Policy
+            </Link>{" "}
+            of aiuth.
           </p>
         </div>
       </div>
-    </main>
-    <Footer />
-    </>
+      <div className="connect-exits">{leave}</div>
+    </ConnectShell>
   );
 }
