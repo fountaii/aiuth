@@ -43,6 +43,8 @@ services:
     environment:
       CORS_ORIGIN: http://localhost:3001
       DATABASE_URL: mongodb://root:${MONGO_PASSWORD:-password}@mongodb:27017/oauth?authSource=admin
+      # The server container has no Docker, so agents can't run commands here.
+      SANDBOX_DRIVER: "off"
     healthcheck:
       test:
         [
@@ -68,7 +70,7 @@ services:
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:-password}
       MONGO_INITDB_DATABASE: oauth
     ports:
-      - "27017:27017"
+      - "127.0.0.1:27018:27017"
     volumes:
       - oauth_mongodb_data:/data/db
     healthcheck:

@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Login de agentes</title>
+<meta name="claude:search" content="Estudo de viabilidade e arquitetura de um botão de login com ChatGPT ou Claude que libera uma API no formato OpenAI para outros apps, com uma microVM por pessoa. O leitor escolhe uma de quatro rotas e percorre o fluxo passo a passo para ver onde cada uma funciona ou para. Também traz testes, tradução da API, regras de segurança e plano de construção. Página branca com texto serifado e azul ultramar.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Spectral:wght@500&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d0e18);--ink:light-dark(#14110f,#eeeef4);--soft:light-dark(#595b66,#a9abbb);--line:light-dark(#d5d7df,#343748);--wash:light-dark(#f1f2f6,#181a29);--blue:light-dark(#1d2bd8,#98a2ff);--onblue:light-dark(#fff,#0d0e18)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+main,header,footer{max-width:1240px;margin:auto;padding-inline:max(5vw,16px)}
+header{padding-top:clamp(28px,4vw,56px)}
+h1,h2{font-family:Spectral,Georgia,serif;font-weight:500;line-height:1.08;text-wrap:balance;margin:0}
+h1{font-size:clamp(34px,5vw,52px);max-width:27ch}
+h2{font-size:clamp(27px,3.2vw,36px);max-width:40ch;margin-bottom:18px}
+h3{font-size:17px;line-height:1.35;margin:0 0 6px}
+p{margin:0 0 14px;max-width:68ch}
+.lead{font-size:18px;margin-top:18px}
+a{color:var(--blue);text-underline-offset:3px}
+section{padding-top:clamp(48px,6vw,80px)}
+.split{display:grid;grid-template-columns:minmax(0,68ch) minmax(0,1fr);gap:20px 56px}
+.note{font-size:14px;line-height:1.5;color:var(--soft);border-top:1px solid var(--line);padding-top:10px;align-self:start}
+.note p{margin-bottom:10px}
+pre,.scroll{overflow-x:auto}.scroll a{flex:none}
+code,pre{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.9em}code{overflow-wrap:anywhere}
+pre{margin:0;background:var(--wash);padding:14px 16px;font-size:13.5px;line-height:1.5}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--line);min-height:44px;padding:8px 16px;cursor:pointer;border-radius:3px}
+button:hover{border-color:var(--ink)}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+nav{display:flex;gap:22px;border-block:1px solid var(--line);margin-top:48px;background:var(--bg)}
+nav a{color:var(--ink);text-decoration:none;font-size:15px;padding:11px 0;min-height:44px}
+nav a:hover{color:var(--blue)}
+@media(min-width:900px){nav{position:sticky;top:0;z-index:2}}
+
+.sim{margin:32px 0 0}
+.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.tabs button{text-align:left;line-height:1.3;padding:11px 14px}
+.tabs b{display:block;font-weight:600}.tabs span{font-size:14px;color:var(--soft)}
+.tabs [aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:var(--onblue)}
+.tabs [aria-pressed=true] span{color:inherit}
+.verdict{display:flex;gap:16px 32px;justify-content:space-between;align-items:center;padding:18px 0}
+.verdict p{margin:0;max-width:74ch}.verdict div{display:flex;gap:8px;flex:none}
+.lanes,.step{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:4px 32px}
+.lanes ol,.track{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));list-style:none;margin:0;padding:0}
+.lanes{border-bottom:1px solid var(--ink);padding-bottom:7px}
+.lanes li{text-align:center;font-size:14px;font-weight:600}
+#steps{list-style:none;margin:0;padding:0}
+.step{border-bottom:1px solid var(--line);padding:11px 0;cursor:pointer;align-items:center}
+.step>div:first-child button{border:0;padding:0;min-height:28px;text-align:left;line-height:1.4}
+.track{position:relative;height:28px;align-items:center;justify-items:center}
+.track i{width:7px;height:7px;border-radius:50%;background:var(--line)}
+.track i.on{background:var(--ink)}
+.arr{position:absolute;height:2px;background:var(--ink);top:13px}
+.arr::after{content:"";position:absolute;top:-5px;border:6px solid transparent}
+.r::after{right:5px;border-left-color:var(--ink);border-right-width:0}
+.l::after{left:5px;border-right-color:var(--ink);border-left-width:0}
+.now>div:first-child button{font-weight:600;color:var(--blue)}
+.now .arr,.now i.on{background:var(--blue)}.now .r::after{border-left-color:var(--blue)}.now .l::after{border-right-color:var(--blue)}
+.det{grid-column:1/-1;padding:8px 0 6px}.det p{margin:0 0 8px;max-width:80ch}.det pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.stop button::after{content:"Para aqui";display:inline-block;margin-left:10px;background:var(--ink);color:var(--bg);font-size:13px;font-weight:600;padding:1px 8px}
+.stop .arr{background:repeating-linear-gradient(90deg,var(--ink) 0 6px,transparent 6px 11px)}
+.stop.now .arr{background:repeating-linear-gradient(90deg,var(--blue) 0 6px,transparent 6px 11px)}
+
+.tests{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px;margin-top:8px}
+.tests strong{display:block;font:500 34px/1.1 Spectral,Georgia,serif;margin-bottom:8px}
+.tests .no strong{color:var(--blue)}
+.tests p{font-size:15px}
+figure{margin:28px 0 0}figcaption{font-size:14px;color:var(--soft);margin-top:10px;max-width:80ch}
+svg{display:block;width:100%;min-width:800px;height:auto}
+table{width:100%;border-collapse:collapse;font-size:15px;line-height:1.45}
+th{text-align:left;border-bottom:1px solid var(--ink);padding:8px 18px 8px 0}
+td{border-bottom:1px solid var(--line);padding:11px 18px 11px 0;vertical-align:top}
+.rules{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 56px}
+.rules p{margin:0}
+.plan{list-style:none;margin:0;padding:0}
+.plan li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) minmax(0,1.2fr);gap:6px 32px;border-top:1px solid var(--line);padding:18px 0}
+.plan p{margin:0}.plan p:last-child{color:var(--soft)}
+.ask{background:var(--blue);color:var(--onblue);padding:clamp(24px,4vw,44px);margin-top:clamp(48px,6vw,80px)}
+.ask ol{margin:0;padding-left:1.3em;max-width:72ch}.ask li{margin-bottom:12px}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:26px 0 8px}.bar h3{margin:0}
+footer{padding-block:56px;font-size:14px;color:var(--soft)}
+footer ul{columns:2;column-gap:56px;padding-left:1.1em;margin:0}footer li{margin-bottom:6px;break-inside:avoid}
+@media(max-width:860px){.split,.rules,.tests{grid-template-columns:minmax(0,1fr)}.tests{gap:20px}.plan li{grid-template-columns:minmax(0,1fr)}.verdict{flex-direction:column;align-items:flex-start}.tabs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.lanes,.step{grid-template-columns:minmax(0,1fr)}.lanes>span{display:none}.lanes li{font-size:13px}footer ul{columns:1}.tabs button{padding:10px}
+table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--soft)}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header>
+  <h1>O CLI abre o login no container. Virar API para outros apps é o que trava.</h1>
+  <p class="lead">Os dois CLIs entregam o link de login de dentro de um container. O bloqueio vem depois, nas regras de quem pode usar a conta. Hoje OpenAI e Anthropic têm caminhos oficiais, e eles pedem um produto um pouco diferente: um kit que cada app instala, em vez de um hub central.</p>
+
+  <figure class="sim" aria-label="Simulador das quatro rotas de login">
+    <div class="tabs" id="tabs"></div>
+    <div class="verdict"><p id="verdict" aria-live="polite"></p><div><button id="prev">Voltar</button><button id="next">Próximo passo</button></div></div>
+    <div class="lanes"><span></span><ol><li>Pessoa</li><li>App</li><li>Serviço</li><li>MicroVM</li><li>Provedor</li></ol></div>
+    <ol id="steps"></ol>
+    <figcaption>“Serviço” é o que vamos construir. Os códigos mostrados são exemplos.</figcaption>
+  </figure>
+  <nav class="scroll" aria-label="Seções"><a href="#testes">Testes</a><a href="#produto">Produto</a><a href="#api">API</a><a href="#microvm">MicroVM</a><a href="#plano">Plano</a><a href="#decisoes">Decisões</a><a href="#fontes">Fontes</a></nav>
+</header>
+
+<main>
+<section id="testes">
+  <h2>O que já testamos</h2>
+  <div class="tests">
+    <div><strong>Codex: sim</strong><p><code>codex login --device-auth</code> mostrou o link e um código de uso único, válido por 15 minutos. Versão 0.180.0.</p></div>
+    <div><strong>Claude Code: sim</strong><p><code>claude auth login</code> mostrou a URL e esperou em “Paste code here if prompted”. Versão 2.1.356.</p></div>
+    <div class="no"><strong>Iframe: não</strong><p><code>auth.openai.com</code> responde <code>frame-ancestors 'self'</code> e <code>claude.ai</code> responde <code>X-Frame-Options: SAMEORIGIN</code>. O login precisa abrir em outra aba ou pop-up.</p></div>
+  </div>
+  <div class="split">
+    <p>O maior problema do código de dispositivo é de confiança. O próprio Codex avisa: “If a website or another person gave you this code, cancel.” Nosso site faria exatamente isso, e um golpe de phishing teria a mesma aparência.</p>
+    <div class="note"><p>Teste de 22/12/2026 em um container Docker comum (<code>node:22</code>), não em uma microVM. Nenhum login foi concluído e nenhum modelo foi chamado. O cabeçalho do <code>claude.ai</code> veio em uma resposta 403 a um acesso sem navegador.</p></div>
+  </div>
+</section>
+
+<section id="produto">
+  <h2>O produto que cabe nas regras é um kit instalado por cada app</h2>
+  <div class="split">
+    <div>
+      <p>No hub, um serviço nosso guardaria contas de várias pessoas e revenderia o acesso como API. Os termos do Linked billing vetam operar gateway, roteador ou proxy que só repassa o acesso, e também dar acesso de uso geral à conta. O vínculo precisa ser com um cliente direto do app.</p>
+      <p>No kit, o app registra a própria identidade nos provedores, hospeda o gateway e atende os próprios usuários. A API no formato OpenAI continua existindo, mas como peça interna do backend. A pessoa vê o nome do app que ela conhece na tela de aprovação.</p>
+    </div>
+    <div class="note"><p>Esta é a nossa leitura dos termos, não um parecer. O texto abre exceção para o que a Anthropic autorizar, então vale perguntar antes de descartar o hub.</p></div>
+  </div>
+  <figure>
+    <div class="scroll">
+    <svg viewBox="0 0 1040 450" role="img" aria-label="O navegador fala com o backend do app, que chama o gateway do kit. O gateway lê tokens do cofre, usa a microVM para ferramentas e chama OpenAI ou Anthropic. A pessoa aprova o acesso direto na tela do provedor." font-family="Inter,system-ui,sans-serif" font-size="13" fill="currentColor">
+      <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker></defs>
+      <g fill="none" stroke="currentColor" stroke-width="1.5">
+        <rect x="220" y="14" width="480" height="386" stroke-dasharray="6 5"/>
+        <rect x="8" y="150" width="140" height="90"/><rect x="244" y="150" width="140" height="90"/>
+        <rect x="500" y="40" width="176" height="60"/><rect x="500" y="306" width="176" height="74"/>
+        <rect x="850" y="104" width="182" height="62"/><rect x="850" y="224" width="182" height="62"/>
+      </g>
+      <rect x="500" y="150" width="176" height="90" fill="var(--blue)"/>
+      <g font-weight="600" font-size="14" text-anchor="middle">
+        <text x="78" y="191">Pessoa</text><text x="314" y="191">Backend do app</text><text x="588" y="191" fill="var(--onblue)">Gateway do kit</text>
+        <text x="588" y="67">Cofre de tokens</text><text x="588" y="338">MicroVM da pessoa</text><text x="941" y="131">OpenAI</text><text x="941" y="251">Anthropic</text>
+        <text x="234" y="38" text-anchor="start">Infraestrutura do app</text>
+      </g>
+      <g text-anchor="middle">
+        <text x="78" y="212">navegador</text><text x="314" y="212">sessão e regras</text><text x="588" y="212" fill="var(--onblue)">/v1/chat/completions</text>
+        <text x="588" y="86">refresh fica aqui</text><text x="588" y="359">arquivos e comandos</text><text x="941" y="151">/v1/responses</text><text x="941" y="271">/v1/chat/completions</text>
+      </g>
+      <g fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#a)">
+        <path d="M148 195H242"/><path d="M384 195H498"/><path d="M588 100V148" marker-start="url(#a)"/><path d="M588 240V304" marker-start="url(#a)"/>
+        <path d="M676 178H730V135H848"/><path d="M676 212H730V255H848"/><path d="M78 240V426H941V288"/>
+      </g>
+      <g text-anchor="middle"><text x="184" y="185">usa o app</text><text x="441" y="185">pede resposta</text><text x="789" y="125">plano da pessoa</text><text x="789" y="276">Linked billing</text></g>
+      <text x="600" y="129">lê e renova</text><text x="577" y="277" text-anchor="end">roda ferramentas</text><text x="236" y="418">aprova o acesso direto na tela do provedor</text>
+    </svg></div>
+    <figcaption>A microVM sai do caminho do login e do texto. Ela entra só quando o agente precisa mexer em arquivos ou rodar comandos.</figcaption>
+  </figure>
+</section>
+
+<section id="api">
+  <h2>A API parece igual para o app, mas a tradução muda por provedor</h2>
+  <div class="split"><p>Para Claude, a Anthropic já oferece <code>/v1/chat/completions</code> no Linked billing. Para o plano do ChatGPT, o gateway converte o pedido para a Responses API, que nessa modalidade aceita menos parâmetros.</p></div>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Pedido do app</th><th>Plano do ChatGPT</th><th>O que o gateway faz</th></tr></thead>
+    <tbody>
+      <tr><td><code>messages</code></td><td>Vira a lista <code>input</code>; mensagem com papel <code>system</code> é recusada</td><td>Move <code>system</code> para <code>instructions</code></td></tr>
+      <tr><td><code>stream: false</code></td><td>Exige <code>stream: true</code> e <code>store: false</code></td><td>Recebe em partes e devolve a resposta inteira</td></tr>
+      <tr><td><code>temperature</code>, <code>top_p</code>, <code>max_tokens</code></td><td>Sem suporte</td><td>Responde 400 com o nome do campo, sem ignorar em silêncio</td></tr>
+      <tr><td><code>tools</code></td><td>Funções agrupadas em namespaces</td><td>Agrupa na ida e restaura os nomes na volta</td></tr>
+      <tr><td>Conversa anterior</td><td>Sem <code>previous_response_id</code> por HTTP</td><td>Envia o histórico completo a cada pedido</td></tr>
+    </tbody></table></div>
+  <div class="bar"><h3>Interface proposta para o backend do app</h3><button id="copy">Copiar</button></div>
+  <pre id="code">import OpenAI from "openai";
+
+// connectionToken: emitido pelo kit para uma pessoa, um app e um provedor
+const ai = new OpenAI({
+  baseURL: "http://localhost:3000/v1",
+  apiKey: connectionToken,
+});
+
+const answer = await ai.chat.completions.create({
+  model: process.env.AGENT_MODEL!,
+  messages: [{ role: "user", content: "Resuma este contrato" }],
+});</pre>
+</section>
+
+<section id="microvm">
+  <h2>Uma microVM por pessoa, sem segredo de longa duração dentro</h2>
+  <div class="rules">
+    <div><h3>Só o token curto entra</h3><p>O refresh token fica no cofre. A VM recebe apenas o token de acesso daquela pessoa; no Linked billing, ele dura no máximo 1 hora.</p></div>
+    <div><h3>Renovação com trava</h3><p>Na Anthropic, reenviar um refresh token já usado depois de 30 segundos encerra a conexão. Uma renovação por vez, sem repetição automática.</p></div>
+    <div><h3>A identidade vem da VM</h3><p>O gateway decide de quem é o pedido pela identidade da sandbox, nunca por um campo que o código lá dentro enviou.</p></div>
+    <div><h3>Rede fechada por padrão</h3><p>Só saem conexões para destinos liberados. O Docker Sandboxes aplica isso em um proxy fora da VM, que também injeta chaves sem mostrá-las ao agente.</p></div>
+    <div><h3>Ligada só durante o uso</h3><p>Na nuvem do Docker, a cobrança corre enquanto a VM espera e pausa quando ela para. Por isso, criamos sob demanda e paramos por inatividade.</p></div>
+    <div><h3>SDK ainda experimental</h3><p>O SDK TypeScript do Docker cria sandboxes locais ou na nuvem e exige o <code>sbx</code> 0.56.0 ou mais novo. Vale isolar atrás de uma interface nossa.</p></div>
+  </div>
+</section>
+
+<section id="plano">
+  <h2>Ordem de construção</h2>
+  <ol class="plan">
+    <li><h3>Botão com provedor falso</h3><p>Tela de consentimento no TanStack Router, OAuth com PKCE via Better Auth, gateway no Elysia e conexões no MongoDB.</p><p>Pronto quando um app de exemplo recebe texto em streaming e a pessoa consegue revogar o acesso.</p></li>
+    <li><h3>ChatGPT pelo plano, local</h3><p>Cliente open source registrado no fluxo oficial, com callback na própria máquina e adaptador para a Responses API.</p><p>Pronto quando uma conta Plus ou Pro responde pelo gateway, sem chave de API.</p></li>
+    <li><h3>MicroVM para ferramentas</h3><p>Criar, parar e apagar uma sandbox por pessoa. Codex app-server dentro dela, usando o token da etapa anterior.</p><p>Pronto quando duas pessoas usam o app e uma não alcança arquivos nem token da outra.</p></li>
+    <li><h3>Claude com Linked billing</h3><p>App OAuth no Claude Console em modo de teste, vínculo da organização e renovação de tokens com trava.</p><p>Pronto quando o uso aparece na organização vinculada e o limite de gasto interrompe os pedidos.</p></li>
+  </ol>
+</section>
+
+<section class="ask" id="decisoes">
+  <h2>O que decidir antes do código</h2>
+  <ol>
+    <li><b>Kit ou hub?</b> A recomendação é o kit, open source e hospedado por cada app. O hub depende de autorização dos provedores.</li>
+    <li><b>Pedir acesso à OpenAI?</b> O uso do plano está aberto para apps open source e locais. Para app pago ou hospedado remotamente, é preciso preencher o formulário de interesse.</li>
+    <li><b>Perguntar à Anthropic sobre a cláusula 4.1?</b> Só ela pode dizer se um kit com esse gateway interno está dentro do permitido.</li>
+    <li><b>Quem é o público do Claude?</b> O Linked billing exige organização que paga a API diretamente. Quem tem só assinatura pode entrar com a conta, mas não pagar o uso por ela.</li>
+  </ol>
+</section>
+</main>
+
+<footer id="fontes">
+  <h3>Fontes, consultadas em 22/12/2026</h3>
+  <ul>
+    <li><a href="https://developers.openai.com/siwc/quickstart">OpenAI: Sign in with ChatGPT</a></li>
+    <li><a href="https://developers.openai.com/siwc/token-sharing-open-source">OpenAI: uso do plano em apps open source</a></li>
+    <li><a href="https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations">OpenAI: limitações da prévia</a></li>
+    <li><a href="https://learn.chatgpt.com/docs/auth">OpenAI: autenticação do Codex</a></li>
+    <li><a href="https://code.claude.com/docs/en/legal-and-compliance">Anthropic: regras do Claude Code</a></li>
+    <li><a href="https://platform.claude.com/docs/en/manage-claude/oauth-apps/sign-in-with-claude">Anthropic: Sign in with Claude</a></li>
+    <li><a href="https://platform.claude.com/docs/en/manage-claude/oauth-apps/linked-billing">Anthropic: Linked billing</a></li>
+    <li><a href="https://www.anthropic.com/legal/linked-billing-terms">Anthropic: termos do Linked billing</a></li>
+    <li><a href="https://docs.docker.com/sandboxes/">Docker: Sandboxes</a></li>
+    <li><a href="https://docs.docker.com/sandboxes-api/">Docker: SDK do Sandboxes</a></li>
+  </ul>
+</footer>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+// passo: [de, para, título, explicação, saída, para aqui?]  colunas: 0 Pessoa 1 App 2 Serviço 3 MicroVM 4 Provedor
+const R=[
+{n:'ChatGPT pelo plano',s:'Fluxo oficial, sem VM',v:'<b>Dá para construir agora</b> como app open source ou local. Hospedado ou pago, depende de aprovação da OpenAI.',at:4,p:[
+ [0,1,'Clica em “Continue with ChatGPT”','O botão segue o texto recomendado pela OpenAI.'],
+ [1,2,'App pede uma conexão','O serviço cria state, nonce e PKCE para esta tentativa.'],
+ [2,4,'Abre a autorização da OpenAI','Pede identidade e, separadamente, permissão para usar o plano.','GET https://auth.openai.com/…\nresponse_type=code  code_challenge_method=S256'],
+ [0,4,'Entra e aprova','A pessoa faz login na OpenAI. Contas Plus e Pro elegíveis podem definir limites de uso no ChatGPT.'],
+ [4,2,'Devolve os tokens','No fluxo aberto, o retorno vai para a própria máquina (127.0.0.1). Por isso ele serve para apps locais, não para um site hospedado.','http://127.0.0.1:<porta>/callback?code=…'],
+ [1,2,'App chama a API no formato OpenAI','Mesma biblioteca, outro endereço.','POST /v1/chat/completions\nAuthorization: Bearer <token da conexão>'],
+ [2,4,'Serviço traduz e responde','O uso sai do plano da pessoa. Nenhum CLI ou VM foi necessário.','POST https://api.openai.com/v1/responses\n{ "store": false, "stream": true, "input": [ … ] }']]},
+{n:'Codex na microVM',s:'A ideia original',v:'<b>Funciona na técnica, falha na confiança.</b> A OpenAI manda cancelar quando um site fornece o código, e já oferece outro canal para apps.',at:5,p:[
+ [0,1,'Clica no botão de login','A pessoa está no app do cliente.'],
+ [1,2,'App pede uma conexão','O serviço identifica a pessoa e o app.'],
+ [2,3,'Cria a microVM e inicia o login','Uma VM para esta pessoa, com o Codex instalado.','$ codex login --device-auth'],
+ [3,2,'VM devolve o link e o código','Saída vista no nosso teste. O código abaixo é um exemplo.','1. Open this link in your browser and sign in to your account\n   https://auth.openai.com/codex/device\n2. Enter this one-time code (expires in 15 minutes)\n   ABCD-12345'],
+ [2,0,'Site mostra o código à pessoa','O login abre em outra aba, pois a página não aceita iframe.'],
+ [0,4,'Pessoa digita o código na OpenAI','Seguir o aviso do Codex significa desistir aqui. Treinar pessoas a ignorá-lo abre espaço para phishing.','Continue only if you started this login in Codex.\nIf a website or another person gave you this code, cancel.',1],
+ [4,3,'Token chega à VM','Se a pessoa continuar, a credencial fica no cache do Codex dentro da VM.','~/.codex/auth.json'],
+ [1,3,'App envia pedidos pela VM','O serviço teria de transformar um agente de código em API de texto, com uma VM ligada por pessoa.']]},
+{n:'Claude Code na microVM',s:'Assinatura Pro ou Max',v:'<b>Pode como terminal, não como API.</b> Sob os termos comerciais, a pessoa pode usar o Claude Code original em uma VM hospedada, mas outros apps não podem usar a assinatura dela.',at:6,p:[
+ [0,1,'Clica no botão de login','A Anthropic não permite que terceiros ofereçam login do Claude.ai no próprio app desta forma.'],
+ [1,2,'App pede uma conexão','O serviço identifica a pessoa.'],
+ [2,3,'Cria a microVM e inicia o login','O programa precisa ser o original, sem alterações, e com todos os métodos de login ativos.','$ claude auth login'],
+ [3,0,'Terminal mostra o link','Saída vista no nosso teste.','Opening browser to sign in…\nIf the browser didn\'t open, visit:\nhttps://claude.ai/oauth/authorize?…\nPaste code here if prompted >'],
+ [0,4,'Entra na página da Anthropic','O login precisa terminar no fluxo da própria Anthropic.'],
+ [0,3,'Cola o código no terminal da VM','Nosso serviço não pode coletar, guardar nem intermediar credenciais ou tokens de sessão.'],
+ [1,2,'Outro app pede respostas por essa conta','Rotear pedidos por credenciais Free, Pro, Max ou Ultra em nome dos usuários não é permitido.','POST /v1/chat/completions  →  não oferecer',1]]},
+{n:'Claude com Linked billing',s:'Fluxo oficial, em beta',v:'<b>Caminho certo para o Claude, app por app.</b> A organização da pessoa paga a API. Um hub de repasse e assinaturas sem API ficam de fora.',at:3,p:[
+ [0,1,'Clica em “Link your Claude organization”','É um botão diferente do “Sign in with Claude”, que entrega só identidade, nome e e-mail.'],
+ [1,2,'Backend do app aciona o kit','O app tem o próprio registro OAuth na Anthropic. O kit roda na infraestrutura dele.'],
+ [2,4,'Abre a aprovação da Anthropic','O pedido inclui cobrança e acesso contínuo.','scope=billing:attribution offline_access'],
+ [0,4,'Admin ou Billing aprova','Pode definir um limite mensal de gasto para o app. A organização precisa pagar a API diretamente.'],
+ [4,2,'Devolve os tokens do cliente','O token de acesso dura até 1 hora e só cobra daquela organização.'],
+ [1,2,'App pede uma resposta','O gateway é interno ao produto, não uma API pública de uso geral.'],
+ [2,4,'Kit chama o endpoint compatível','A Anthropic já aceita o formato OpenAI aqui. Não é permitido usar este vínculo para operar o Claude Code.','POST https://api.anthropic.com/v1/chat/completions\nAuthorization: Bearer <token do cliente>']]}
+];
+let r=1,k=R[1].at;
+const esc=t=>t.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+function draw(){
+  $('tabs').innerHTML=R.map((x,i)=>`<button id="rota-${i}" data-r="${i}" aria-pressed="${i===r}"><b>${x.n}</b><span>${x.s}</span></button>`).join('');
+  $('verdict').innerHTML=R[r].v;
+  $('steps').innerHTML=R[r].p.map(([a,b,t,d,o,stop],i)=>{
+    const lo=Math.min(a,b),w=Math.abs(a-b)*20,on=i===k;
+    return `<li class="step${on?' now':''}${stop?' stop':''}" data-k="${i}"><div><button id="passo-${i}" aria-expanded="${on}">${t}</button></div>
+    <div class="track" aria-hidden="true">${[0,1,2,3,4].map(c=>`<i class="${c===a||c===b?'on':''}"></i>`).join('')}<span class="arr ${b>a?'r':'l'}" style="left:${lo*20+10}%;width:${w}%"></span></div>
+    ${on?`<div class="det"><p>${d}</p>${o?`<pre>${esc(o)}</pre>`:''}</div>`:''}</li>`}).join('');
+  $('prev').disabled=k===0;$('next').disabled=k===R[r].p.length-1;
+}
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-r]');if(b){r=+b.dataset.r;k=R[r].at;draw();$('rota-'+r).focus()}});
+$('steps').addEventListener('click',e=>{const s=e.target.closest('[data-k]');if(s&&!e.target.closest('.det')){k=+s.dataset.k;draw();$('passo-'+k).focus({preventScroll:true})}});
+$('prev').addEventListener('click',()=>{if(k>0){k--;draw()}});
+$('next').addEventListener('click',()=>{if(k<R[r].p.length-1){k++;draw()}});
+$('copy').addEventListener('click',async()=>{let m='Copiado';try{await navigator.clipboard.writeText($('code').textContent)}catch{m='Selecione o texto'}$('copy').textContent=m;setTimeout(()=>$('copy').textContent='Copiar',1800)});
+draw();
+}
+</script>
+</body>
+</html>

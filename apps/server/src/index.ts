@@ -5,9 +5,10 @@ import { Elysia } from "elysia";
 
 import { createContext } from "./context";
 import { ENV } from "./env.server";
-import { auth } from "./services";
+import { kitRoutes } from "./kit-routes";
+import { auth, PORT } from "./services";
 
-new Elysia()
+new Elysia({ serve: { idleTimeout: 255 } })
   .use(
     cors({
       origin: ENV.CORS_ORIGIN,
@@ -23,7 +24,12 @@ new Elysia()
     }
     return status(405);
   })
+  .use(kitRoutes)
   .all("/trpc/*", async (context) => {
+    // Cookies are SameSite=None, so writes must come from our own pages.
+    if (context.request.method !== "GET" && context.request.headers.get("origin") !== new URL(ENV.CORS_ORIGIN).origin) {
+      return context.status(403);
+    }
     const res = await fetchRequestHandler({
       endpoint: "/trpc",
       router: appRouter,
@@ -33,6 +39,6 @@ new Elysia()
     return res;
   })
   .get("/", () => "OK")
-  .listen(3000, () => {
-    console.log("Server is running on http://localhost:3000");
+  .listen(PORT, () => {
+    console.log(`Server is running on http://localhost:${PORT}`);
   });

@@ -1,0 +1,10 @@
+export type KitConfig = {
+  appName: string;
+  /** Public address of this server, without a trailing slash. */
+  publicUrl: string;
+  webUrl: string;
+  vaultKey: string;
+  /** What the owner of an app may use. Undefined, here or as the answer, means no limit. */
+  limits?: (ownerId: string) => Promise<{ apps: number; users: number } | undefined>;
+  sandbox: { driver: "off" | "docker" | "sbx"; image: string; idleMinutes: number };
+};

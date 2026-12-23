@@ -1,118 +1,98 @@
-# oauth
+# aiuth
 
-This project was created with [Better-T-Stack](https://github.com/AmanVarshney01/create-better-t-stack), a modern TypeScript stack that combines React, TanStack Router, Elysia, TRPC, and more.
+**Sign in with Claude or Codex**, the way you sign in with Google. Your app gets the person's profile and an OpenAI-compatible API that runs on their own AI account, in one Docker container per user and app.
 
-## Features
+> aiuth is an independent product. It is not affiliated with, endorsed by or sponsored by Anthropic or OpenAI. Claude, Codex and ChatGPT are trademarks of their respective owners.
 
-- **TypeScript** - For type safety and improved developer experience
-- **TanStack Router** - File-based routing with full type safety
-- **TailwindCSS** - Utility-first CSS for rapid UI development
-- **Shared UI package** - shadcn/ui primitives live in `packages/ui`
-- **Elysia** - Type-safe, high-performance framework
-- **tRPC** - End-to-end type-safe APIs
-- **Bun** - Runtime environment
-- **Mongoose** - TypeScript-first ORM
-- **MongoDB** - Database engine
-- **Authentication** - Better-Auth
-- **Turborepo** - Optimized monorepo build system
+## Before you launch
 
-## Getting Started
+- **Provider terms.** Anthropic's [legal page for Claude Code](https://code.claude.com/docs/en/legal-and-compliance) doesn't allow third-party developers to offer Claude.ai login or to route requests through people's Free, Pro or Max credentials. A disclaimer doesn't change that. Get permission, or legal advice, before you offer this to the public.
+- **Same machine only.** The official CLIs return the sign-in to a `localhost` port on the server. The browser must be on the same machine as the server, so people can't finish a sign-in on a remote deployment yet.
+- **Legal pages.** Set the operator and contact email in `apps/web/src/lib/legal.ts` and have a lawyer review `/terms` and `/privacy`.
 
-First, install the dependencies:
+## Run it
+
+You need Bun and Docker.
 
 ```bash
 bun install
-```
-
-## Database Setup
-
-This project uses MongoDB with Mongoose.
-
-1. Make sure you have MongoDB set up.
-2. Update your `apps/server/.env` file with your MongoDB connection URI.
-
-Then, run the development server:
-
-```bash
+bun run db:start        # MongoDB on port 27018
+bun run sandbox:build   # image with Claude Code and Codex
+bun run seed:example    # registers the Notepad example
 bun run dev
 ```
 
-Open [http://localhost:3001](http://localhost:3001) in your browser to see the web application.
-The API is running at [http://localhost:3000](http://localhost:3000).
+Set `SANDBOX_DRIVER=docker` in `apps/server/.env`. The console's own sign-in needs it too, because it uses aiuth. The server in `docker-compose.yml` has the sandbox off, so nobody can sign in there.
 
-## UI Customization
+- `http://localhost:3001`: website and developer console
+- `http://localhost:3000`: OAuth server and OpenAI-compatible API
+- `http://localhost:3002`: Notepad, the example app
 
-React web apps in this stack share shadcn/ui primitives through `packages/ui`.
+## Plans
 
-- Change design tokens and global styles in `packages/ui/src/styles/globals.css`
-- Update shared primitives in `packages/ui/src/components/*`
-- Adjust shadcn aliases or style config in `packages/ui/components.json` and `apps/web/components.json`
+| Plan | Per month | Apps | Connected users |
+| --- | --- | --- | --- |
+| Free | $0 | 1 | 5 |
+| Pro | $19 | 5 | 50 |
+| Scale | $79 | 20 | 300 |
 
-### Add more shared components
+A connected user is one person signed in to one app. After a downgrade, the oldest apps and users keep working and the rest are paused. Limits and prices live in `packages/auth/src/plans.ts`.
 
-Run this from the project root to add more primitives to the shared UI package:
+### Turn on Stripe
+
+1. Put `STRIPE_SECRET_KEY` in `apps/server/.env` and run `bun run stripe:setup`. It creates the products and prices.
+2. Add a webhook to `https://<server>/api/auth/stripe/webhook` with `checkout.session.completed` and `customer.subscription.created`, `.updated` and `.deleted`. Put its secret in `STRIPE_WEBHOOK_SECRET`. For local tests: `stripe listen --forward-to localhost:3000/api/auth/stripe/webhook`.
+3. In Stripe's customer portal settings, let customers switch plans, and add both prices.
+
+Without both values, everyone is on Free. If the website and the server are on different subdomains, set `COOKIE_DOMAIN=.example.com`.
+
+## Integrate it
+
+1. Create an app in the console with its redirect address, then add the buttons:
+
+   ```html
+   <a href="http://localhost:3000/oauth/authorize?client_id=app_...&provider=claude&state=RANDOM">Sign in with Claude</a>
+   <a href="http://localhost:3000/oauth/authorize?client_id=app_...&provider=codex&state=RANDOM">Sign in with Codex</a>
+   ```
+
+2. The person approves and returns to `redirect_uri?code=...&state=...`. Check `state`, then trade the code on your server within 5 minutes:
+
+   ```bash
+   curl http://localhost:3000/oauth/token \
+     -u "$CLIENT_ID:$CLIENT_SECRET" \
+     -d grant_type=authorization_code -d code=...
+   ```
+
+   The answer has `access_token`, `connection_id`, `providers` and `user` with `id`, `email`, `name`, `username` and `plan`. Save `connection_id` with your user.
+
+3. Call the person's AI from your server, with your client secret:
+
+   ```ts
+   import OpenAI from "openai";
+
+   const ai = new OpenAI({
+     baseURL: "http://localhost:3000/v1",
+     apiKey: process.env.AIUTH_CLIENT_SECRET,
+     defaultHeaders: { "X-Connection-Id": connectionId },
+   });
+   ```
+
+The secret never goes to the browser. `/v1` refuses the `access_token`, which only reads the profile. Create a new secret in the app's settings if it leaks.
+
+| Address | What it does |
+| --- | --- |
+| `GET /.well-known/oauth-authorization-server` | Lets OAuth libraries find the other addresses |
+| `GET /oauth/authorize` | Starts the sign-in. Takes `client_id`, `redirect_uri`, `state`, `code_challenge` (S256) and `provider` |
+| `POST /oauth/token` | Trades the code. Client secret by HTTP Basic or in the body |
+| `GET /oauth/userinfo` | Profile, with the `access_token` |
+| `POST /oauth/revoke` | Signs out one `provider`, or everything, and deletes the container |
+| `GET /v1/models` | Models of every provider the person connected |
+| `POST /v1/chat/completions` | Chat with streaming and base64 images. The model name picks the provider |
+
+## Check it
 
 ```bash
-npx shadcn@latest add accordion dialog popover sheet table -c packages/ui
+bun run check-types
+bun run test
+bun run build
 ```
-
-Import shared components like this:
-
-```tsx
-import { Button } from "@oauth/ui/components/button";
-```
-
-### Add app-specific blocks
-
-If you want to add app-specific blocks instead of shared primitives, run the shadcn CLI from `apps/web`.
-
-## Environment Configuration
-
-Each app owns its environment schema in `.env.schema`. Varlock generates `src/env.ts` during installation. Run `bun run env:generate` after changing a schema. Commit schemas, and keep secrets in ignored env files or your deployment platform.
-
-Import the generated `ENV` accessor in application code. Shared database and auth packages receive configuration or initialized clients from the application. See [Varlock's monorepo guide](https://varlock.dev/guides/monorepos/).
-
-Bun's automatic env loading is disabled in `bunfig.toml`. The framework integration or server bootstrap loads Varlock. Node deployments must include Varlock and its dependencies alongside the app schema.
-
-Run standalone Node/Bun tools that use Varlock from the owning app directory so they load that app's schema and env files. `env:generate` only generates TypeScript files; it does not initialize environment values in a subsequent command.
-
-## Deployment
-
-### Docker Compose
-
-- Target: web + server
-- Config: `docker-compose.yml` (app Dockerfiles live in `apps/*/Dockerfile`)
-- Build images: bun run docker:build
-- Start: bun run docker:up
-- Logs: bun run docker:logs
-- Stop: bun run docker:down
-
-Environment variables are read from each app's `.env` file (baked into web builds for public variables) and overridden in `docker-compose.yml` for container networking.
-
-For more details, see the guide on [Deploying with Docker Compose](https://www.better-t-stack.dev/docs/guides/docker).
-
-## Project Structure
-
-```
-oauth/
-├── apps/
-│   ├── web/         # Frontend application (React + TanStack Router)
-│   └── server/      # Backend API (Elysia, TRPC)
-├── packages/
-│   ├── ui/          # Shared shadcn/ui components and styles
-│   ├── api/         # API layer / business logic
-│   ├── auth/        # Authentication configuration & logic
-│   └── db/          # Database schema & queries
-```
-
-## Available Scripts
-
-- `bun run dev`: Start all applications in development mode
-- `bun run build`: Build all applications
-- `bun run dev:web`: Start only the web application
-- `bun run dev:server`: Start only the server
-- `bun run check-types`: Check TypeScript types across all apps
-- `bun run docker:build`: Build the Docker Compose images
-- `bun run docker:up`: Build and start the Docker Compose stack
-- `bun run docker:logs`: Tail logs from the Docker Compose stack
-- `bun run docker:down`: Stop the Docker Compose stack

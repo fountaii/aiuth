@@ -7,6 +7,8 @@ import { defineConfig } from "vite";
 export default defineConfig({
   server: {
     port: 3001,
+    // The consent page must not be framed by another site.
+    headers: { "content-security-policy": "frame-ancestors 'none'" },
   },
   resolve: {
     tsconfigPaths: true,

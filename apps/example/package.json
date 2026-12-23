@@ -1,0 +1,17 @@
+{
+  "name": "example",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun run --env-file=.env --hot src/index.ts",
+    "check-types": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@oauth/client": "workspace:*",
+    "openai": "^7.82.0"
+  },
+  "devDependencies": {
+    "@oauth/config": "workspace:*",
+    "typescript": "catalog:"
+  }
+}

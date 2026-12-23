@@ -6,15 +6,20 @@
     "./*": "./src/*.ts"
   },
   "scripts": {
-    "check-types": "tsc --noEmit"
+    "check-types": "tsc --noEmit",
+    "test": "bun test"
   },
   "dependencies": {
+    "@better-auth/stripe": "1.7.30",
     "@oauth/db": "workspace:*",
     "better-auth": "catalog:",
+    "stripe": "^23.4.0",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@oauth/config": "workspace:*",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "@types/bun": "catalog:",
+    "mongoose": "^9.13.6"
   }
 }

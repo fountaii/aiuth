@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Notepad</title>
+<style>
+:root{--paper:#fff;--ink:#17201c;--quiet:#5a6862;--line:#d9dfdc;--mark:#e4f7bd;--soft:#f4f7f5}
+*{box-sizing:border-box;margin:0}
+body{background:var(--paper);color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+main{max-width:720px;margin:auto;padding:clamp(24px,6vh,64px) 20px 60px}
+header{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;margin-bottom:24px}
+h1{font-size:24px;letter-spacing:-.02em}
+p{color:var(--quiet)}
+textarea{width:100%;min-height:170px;padding:16px;border:1px solid var(--line);border-radius:10px;font:inherit;resize:vertical;background:#fff;color:inherit;margin-top:8px}
+button,.connect,select{font:inherit;font-weight:600;min-height:44px;padding:0 16px;border-radius:9px;border:1px solid var(--line);background:#fff;color:inherit;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:8px}
+.main,.connect.primary{background:var(--ink);border-color:var(--ink);color:#fff}
+button:disabled{opacity:.5;cursor:progress}
+:focus-visible{outline:3px solid #7da52b;outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0 24px;align-items:center}
+.user-bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--soft);margin-bottom:20px}
+.avatar{width:34px;height:34px;border-radius:999px;background:var(--ink);color:#fff;font-weight:700;display:grid;place-items:center;font-size:14px;flex:none}
+.user-meta{flex:1;min-width:180px}
+.user-meta strong{display:block;font-size:15px;line-height:1.25}
+.user-meta small{color:var(--quiet);font-size:13px}
+.pill{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:#e4f7bd;color:#17201c;margin-left:6px}
+#out{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--mark);border-radius:10px;padding:18px;color:var(--ink)}
+#out:empty{display:none}
+.link{color:var(--quiet);font-size:14px;text-decoration:underline;text-underline-offset:3px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Notepad</h1>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <a id="add" class="connect" href="/login" hidden></a>
+      <button id="logout" hidden>Sign out</button>
+    </div>
+  </header>
+
+  <p id="status" role="status">Loading…</p>
+
+  <div id="off" hidden>
+    <div class="row">
+      <a class="connect primary" href="/login?provider=claude">Sign in with Claude</a>
+      <a class="connect" href="/login?provider=codex">Sign in with Codex</a>
+    </div>
+    <p><a class="link" href="/login">Or choose on aiuth's page</a></p>
+  </div>
+
+  <div id="on" hidden>
+    <div class="user-bar">
+      <span id="avatar" class="avatar"></span>
+      <div class="user-meta">
+        <strong id="uname"></strong>
+        <small id="uemail"></small>
+      </div>
+    </div>
+    <label for="note"><p>Your note</p></label>
+    <textarea id="note">meeting with Julia thursday. bring the budget, check if the deadline moves</textarea>
+    <div class="row">
+      <select id="model" aria-label="Model"></select>
+      <button id="ask" class="main">Improve the note</button>
+    </div>
+    <div id="out" aria-live="polite"></div>
+  </div>
+</main>
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const NAMES = { claude: "Claude", codex: "Codex" };
+const query = new URLSearchParams(location.search);
+const { user, provider, providers } = await (await fetch("/me")).json();
+const active = providers?.length ? providers : provider ? [provider] : [];
+const signedIn = active.length > 0;
+
+$("off").hidden = signedIn;
+$("on").hidden = $("logout").hidden = !signedIn;
+$("status").hidden = signedIn;
+$("status").textContent = query.has("declined")
+  ? "You didn't approve it. Nothing was connected."
+  : query.has("error")
+    ? "The connection didn't finish. Try again."
+    : "Example app. Sign in with Claude or Codex: the app learns who you are and can use your AI.";
+history.replaceState(null, "", "/");
+
+if (signedIn) {
+  const display = user?.name || user?.username || user?.email || "Connected user";
+  $("avatar").textContent = display.slice(0, 1).toUpperCase();
+  $("uname").textContent = display;
+  if (user?.plan) {
+    const pill = document.createElement("span");
+    pill.className = "pill";
+    pill.textContent = user.plan;
+    $("uname").append(pill);
+  }
+  $("uemail").textContent = [
+    user?.email,
+    active.map((p) => NAMES[p] ?? p).join(" + "),
+  ].filter(Boolean).join(" · ");
+
+  const missing = ["claude", "codex"].find((p) => !active.includes(p));
+  if (missing) {
+    $("add").href = `/login?provider=${missing}`;
+    $("add").textContent = `+ Add ${NAMES[missing]}`;
+    $("add").hidden = false;
+  }
+
+  const r = await fetch("/models"), list = await r.json();
+  if (r.ok)
+    $("model").replaceChildren(
+      ...list.map((m) =>
+        new Option(
+          active.length > 1 ? `${m.id} (${NAMES[m.owned_by] ?? m.owned_by})` : m.id,
+          m.id,
+        ),
+      ),
+    );
+  else $("out").textContent = list.message;
+}
+
+$("ask").onclick = async () => {
+  $("ask").disabled = true;
+  $("out").textContent = "";
+  try {
+    const r = await fetch("/ask", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text: $("note").value, model: $("model").value }),
+    });
+    if (!r.ok) {
+      const e = await r.json();
+      $("out").textContent = e.message ?? e.error?.message ?? "Something failed.";
+      return;
+    }
+    const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      $("out").textContent += value;
+    }
+  } catch {
+    $("out").textContent += "\nThe connection dropped. Try again.";
+  } finally {
+    $("ask").disabled = false;
+  }
+};
+$("logout").onclick = async () => {
+  await fetch("/logout", { method: "POST" });
+  location.reload();
+};
+</script>
+</body>
+</html>

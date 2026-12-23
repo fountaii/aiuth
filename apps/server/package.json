@@ -8,7 +8,9 @@
     "compile": "bun build --compile --no-compile-autoload-dotenv --minify --sourcemap --bytecode ./src/index.ts --outfile server",
     "dev": "bun run --hot src/index.ts",
     "start": "bun run dist/index.mjs",
-    "env:generate": "varlock codegen"
+    "env:generate": "varlock codegen",
+    "seed:example": "bun run scripts/seed-example.ts",
+    "stripe:setup": "bun run scripts/stripe-setup.ts"
   },
   "dependencies": {
     "@elysiajs/cors": "^1.4.3",
@@ -17,9 +19,11 @@
     "@oauth/api": "workspace:*",
     "@oauth/auth": "workspace:*",
     "@oauth/db": "workspace:*",
+    "@oauth/gateway": "workspace:*",
     "@sinclair/typebox": "^0.34.52",
     "@trpc/server": "catalog:",
     "better-auth": "catalog:",
+    "mongoose": "^9.13.6",
     "elysia": "^1.4.32",
     "varlock": "catalog:",
     "zod": "catalog:"

@@ -13,6 +13,10 @@
     "check-types": {
       "dependsOn": ["^check-types"]
     },
+    "test": {
+      "cache": false,
+      "passThroughEnv": ["*"]
+    },
     "dev": {
       "cache": false,
       "persistent": true
@@ -41,9 +45,16 @@
     "BETTER_AUTH_SECRET",
     "BETTER_AUTH_URL",
     "CI",
+    "COOKIE_DOMAIN",
     "CORS_ORIGIN",
     "DATABASE_URL",
+    "KIT_NAME",
     "NODE_ENV",
+    "SANDBOX_DRIVER",
+    "SANDBOX_IMAGE",
+    "STRIPE_SECRET_KEY",
+    "STRIPE_WEBHOOK_SECRET",
+    "VAULT_KEY",
     "VERCEL",
     "VERCEL_ENV",
     "VERCEL_PROJECT_PRODUCTION_URL",
