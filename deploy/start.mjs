@@ -149,6 +149,9 @@ try {
   await Promise.all([port(3000), port(3001), port(3002)]);
   console.log(`aiuth is ready: ${WEB_URL}`);
 
+  // Only aiuth.dev sends anything. If it fails, nothing else notices.
+  spawn("node", ["/app/deploy/indexnow.mjs"], { ...aiuth, env: { ...base, HOME: "/home/aiuth", WEB_URL }, stdio: ["ignore", "inherit", "inherit"] }).once("error", console.error);
+
   // Each of these takes a few minutes the first time. Until its image is there, a provider's
   // sign-in says that it didn't open, and everything else works.
   if (images.length > 1)
