@@ -200,6 +200,7 @@ Without both values, everyone is on Free. If the website and the server are on d
 | `apps/example` | Notepad, a small app that uses aiuth |
 | `packages/gateway` | Sign-in flows, sandboxes and the OpenAI-compatible translation |
 | `packages/client` | Small server-side client that the example uses |
+| `packages/better-auth-aiuth` | [npm package](packages/better-auth-aiuth/README.md) that adds aiuth to a Better Auth app |
 | `packages/auth`, `packages/api`, `packages/db` | Console accounts and billing, tRPC routes, MongoDB models |
 | `deploy` | The all-in-one image and the filter in front of the Docker socket |
 
