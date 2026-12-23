@@ -47,12 +47,18 @@ const build = async (tag: string, args: string[]) => {
   return (await child.exited) === 0;
 };
 
+const buildAgent = (id: AgentId) => {
+  const { file, args } = agentBuild(id);
+  return build(agentImage(BASE, id), ["-f", join(folder, file), ...args]);
+};
+
 const failed: string[] = [];
 if (withBase && !(await build(BASE, []))) failed.push(BASE);
-for (const id of agents) {
-  const { file, args } = agentBuild(id);
-  if (!(await build(agentImage(BASE, id), ["-f", join(folder, file), ...args]))) failed.push(id);
-}
+const again: AgentId[] = [];
+for (const id of agents) if (!(await buildAgent(id))) again.push(id);
+// Most failures are a download that didn't answer, and by now it often does.
+if (again.length) console.log(`\nTrying again: ${again.join(", ")}`);
+for (const id of again) if (!(await buildAgent(id))) failed.push(id);
 if (failed.length) {
   console.error(`\nThese didn't build: ${failed.join(", ")}`);
   process.exit(1);
