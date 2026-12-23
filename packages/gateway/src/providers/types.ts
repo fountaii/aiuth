@@ -46,6 +46,11 @@ export type ChatResult =
   | { kind: "events"; events: AsyncGenerator<ChatEvent> }
   | { kind: "raw"; response: Response };
 
+export type StartStep =
+  | { kind: "redirect"; url: string }
+  | { kind: "code"; url: string }
+  | { kind: "device"; url: string; userCode: string };
+
 export interface Provider {
   id: ProviderId;
   start(input: {
@@ -55,7 +60,7 @@ export interface Provider {
     flowHash?: string;
     /** True when the container was created fresh for this attempt and can be removed on cancel. */
     ephemeralOnCancel?: boolean;
-  }): Promise<{ url: string; secrets: AttemptSecrets }>;
+  }): Promise<{ url: string; step?: StartStep; secrets: AttemptSecrets }>;
   finish(input: {
     params: URLSearchParams;
     secrets: AttemptSecrets;

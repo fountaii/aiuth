@@ -21,15 +21,17 @@ export function codexProvider(
   return {
     id: "codex",
     async start({ state, userId, flowHash, ephemeralOnCancel }) {
+      const step = await login.start(
+        userId,
+        "codex",
+        `${config.publicUrl}/providers/codex/callback?${new URLSearchParams({ state, code: "cli" })}`,
+        flowHash
+          ? { callerKey: flowHash, ephemeralOnCancel: ephemeralOnCancel ?? true }
+          : undefined,
+      );
       return {
-        url: await login.start(
-          userId,
-          "codex",
-          `${config.publicUrl}/providers/codex/callback?${new URLSearchParams({ state, code: "cli" })}`,
-          flowHash
-            ? { callerKey: flowHash, ephemeralOnCancel: ephemeralOnCancel ?? true }
-            : undefined,
-        ),
+        url: step.url,
+        step,
         secrets: { verifier: "", nonce: "", expectedSubject: userId },
       };
     },

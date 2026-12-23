@@ -41,7 +41,26 @@ export const lastProvider = {
 
 const SERVER = ENV.VITE_SERVER_URL.replace(/\/+$/, "");
 
-/** Starts an isolated end-user sign-in for an app and leaves for the provider's official page. */
+export type ConnectStep =
+  | { kind: "redirect"; url: string }
+  | { kind: "code"; url: string }
+  | { kind: "device"; url: string; userCode: string };
+
+export type ConnectStatus =
+  | { status: "pending" }
+  | { status: "ready"; url: string }
+  | { status: "failed"; message: string };
+
+export class ConnectFlowError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/** Starts an isolated end-user sign-in for an app and returns the next step (redirect, code, or device). */
 export async function startConnectFlow(
   params: {
     clientId: string;
@@ -53,7 +72,7 @@ export async function startConnectFlow(
   },
   provider: ProviderId,
   returnTo: string,
-) {
+): Promise<ConnectStep> {
   const response = await fetch(`${SERVER}/connect/start`, {
     method: "POST",
     credentials: "include",
@@ -61,10 +80,66 @@ export async function startConnectFlow(
     body: JSON.stringify({ ...params, provider, returnTo }),
   });
   const body = (await response.json().catch(() => ({}))) as {
+    kind?: "redirect" | "code" | "device";
     url?: string;
-    error?: { message?: string };
+    userCode?: string;
+    error?: { code?: string; message?: string };
   };
   if (!response.ok || !body.url)
-    throw new Error(body.error?.message ?? "The sign-in couldn't start. Try again.");
-  location.assign(body.url);
+    throw new ConnectFlowError(
+      body.error?.code ?? "start_failed",
+      body.error?.message ?? "The sign-in couldn't start. Try again.",
+    );
+  if (body.kind === "code") return { kind: "code", url: body.url };
+  if (body.kind === "device" && body.userCode)
+    return { kind: "device", url: body.url, userCode: body.userCode };
+  return { kind: "redirect", url: body.url };
+}
+
+/** Polls a pending remote sign-in (such as Codex device-code approval). */
+export async function pollConnectStatus(): Promise<ConnectStatus> {
+  try {
+    const response = await fetch(`${SERVER}/connect/status`, {
+      method: "GET",
+      credentials: "include",
+    });
+    const body = (await response.json().catch(() => ({}))) as Partial<ConnectStatus>;
+    if (!response.ok || !body.status)
+      return { status: "failed", message: "Lost contact with the server. Try again." };
+    if (body.status === "ready" && body.url) return { status: "ready", url: body.url };
+    if (body.status === "failed")
+      return { status: "failed", message: body.message ?? "This sign-in expired. Start again." };
+    return { status: "pending" };
+  } catch {
+    // Brief offline/tab-switch hiccups shouldn't abort device-code polling.
+    return { status: "pending" };
+  }
+}
+
+/** Sends the manual authentication code copied from Claude's page to the waiting CLI. */
+export async function submitConnectCode(code: string): Promise<{ url: string }> {
+  const response = await fetch(`${SERVER}/connect/code`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ code }),
+  });
+  const body = (await response.json().catch(() => ({}))) as {
+    url?: string;
+    error?: { code?: string; message?: string };
+  };
+  if (!response.ok || !body.url)
+    throw new ConnectFlowError(
+      body.error?.code ?? "invalid_code",
+      body.error?.message ?? "That code wasn't accepted. Try again.",
+    );
+  return { url: body.url };
+}
+
+/** Cancels a pending remote sign-in so its temporary container is removed immediately. */
+export async function cancelConnectFlow(): Promise<void> {
+  await fetch(`${SERVER}/connect/cancel`, {
+    method: "POST",
+    credentials: "include",
+  }).catch(() => {});
 }

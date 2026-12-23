@@ -7,7 +7,7 @@
 ## Before you launch
 
 - **Provider terms.** Anthropic's [legal page for Claude Code](https://code.claude.com/docs/en/legal-and-compliance) doesn't allow third-party developers to offer Claude.ai login or to route requests through people's Free, Pro or Max credentials. A disclaimer doesn't change that. Get permission, or legal advice, before you offer this to the public.
-- **Same machine only.** The official CLIs return the sign-in to a `localhost` port on the server. The browser must be on the same machine as the server, so people can't finish a sign-in on a remote deployment yet.
+- **Remote vs local sign-in.** When `BETTER_AUTH_URL` / `API_URL` is `localhost`, sign-in uses a 1-click loopback redirect. On remote deployments, aiuth automatically switches to Codex device-code authorization (`codex login --device-auth`) and Claude manual code paste (`claude auth login`), so the browser never hits an unreachable `localhost` callback.
 - **Legal pages.** Set the operator and contact email in `apps/web/src/lib/legal.ts` and have a lawyer review `/terms` and `/privacy`.
 
 ## Run it

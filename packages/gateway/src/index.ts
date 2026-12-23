@@ -17,9 +17,9 @@ import type { KitConfig } from "./config";
 import { GatewayError, reconnectError } from "./errors";
 import { claudeCodeProvider } from "./providers/claude-code";
 import { codexProvider } from "./providers/codex";
-import { type Provider, type ProviderId, RefreshError } from "./providers/types";
+import { type Provider, type ProviderId, RefreshError, type StartStep } from "./providers/types";
 import { CLI_HOSTS, type CliTool, createCli } from "./sandbox/cli";
-import { createCliLogin } from "./sandbox/cli-login";
+import { type CliLoginStatus, createCliLogin } from "./sandbox/cli-login";
 import { dockerDriver } from "./sandbox/docker";
 import { sbxDriver } from "./sandbox/sbx";
 import type { SandboxDriver } from "./sandbox/types";
@@ -27,8 +27,9 @@ import { createVault, randomToken, safeEqual, sha256 } from "./vault";
 
 export type { KitConfig } from "./config";
 export { GatewayError } from "./errors";
-export type { ProviderId } from "./providers/types";
+export type { ProviderId, StartStep } from "./providers/types";
 export type { CliTool, Terminal } from "./sandbox/cli";
+export type { CliLoginMode, CliLoginStatus, CliLoginStep } from "./sandbox/cli-login";
 
 const GRANT_DAYS = 90;
 const CODE_MINUTES = 5;
@@ -436,7 +437,7 @@ export function createKit(
     params: AuthorizeParams,
     providerId: string,
     returnTo: string,
-  ): Promise<{ url: string; flowToken: string }> {
+  ): Promise<StartStep & { flowToken: string }> {
     const { app, redirectUri, providers: allowed } = await checkAuthorize(params);
     if (!allowed.includes(providerId as ProviderId))
       throw new GatewayError(
@@ -457,7 +458,7 @@ export function createKit(
     const flowToken = randomToken(32);
     const flowHash = sha256(flowToken);
     const state = randomToken();
-    const { url, secrets } = await target.start({
+    const { url, step, secrets } = await target.start({
       state,
       userId: stagingId,
       userName: app.name,
@@ -481,7 +482,7 @@ export function createKit(
       },
       expiresAt: new Date(Date.now() + ATTEMPT_MINUTES * 60_000),
     });
-    return { url, flowToken };
+    return { ...(step ?? { kind: "redirect" as const, url }), flowToken };
   }
 
   /** Finishes login, identifies the user from the provider, promotes their container and redirects to the app. */
@@ -1006,6 +1007,18 @@ export function createKit(
     finishCliLoginByFlow: async (flowToken: string | undefined, params: URLSearchParams) =>
       (flowToken && (await cliLogin?.finish(sha256(flowToken), params))) ||
       `${config.webUrl}/connect?error=cli_signed_out`,
+    cliLoginStatus: async (flowToken: string | undefined): Promise<CliLoginStatus> =>
+      flowToken && cliLogin
+        ? cliLogin.status(sha256(flowToken))
+        : { status: "failed", message: "This sign-in expired. Start again." },
+    submitCliLoginCode: async (flowToken: string | undefined, code: string) => {
+      if (!flowToken || !cliLogin)
+        throw new GatewayError(400, "attempt_expired", "This sign-in expired. Start again.");
+      return cliLogin.submitCode(sha256(flowToken), code);
+    },
+    cancelCliLogin: (flowToken: string | undefined) => {
+      if (flowToken && cliLogin) cliLogin.cancel(sha256(flowToken));
+    },
     getUserInfo,
     listModels,
     chat,

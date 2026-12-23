@@ -331,7 +331,7 @@
 @layer components {
   /* provider buttons: each keeps its own colors, so people know them from anywhere */
   .providers { display: grid; gap: 12px; }
-  .provider { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 60px; padding: 0 16px 0 20px; border-radius: 12px; font-size: 18px; font-weight: 600; letter-spacing: -.015em; text-align: left; cursor: pointer; transition: background-color .15s, box-shadow .15s, transform .15s; }
+  .provider { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 60px; padding: 0 16px 0 20px; border-radius: 12px; font-size: 18px; font-weight: 600; letter-spacing: -.015em; text-align: left; text-decoration: none; cursor: pointer; transition: background-color .15s, box-shadow .15s, transform .15s; }
   .provider:active { transform: translateY(1px); }
   .provider[disabled] { opacity: .55; cursor: default; }
   .provider.is-claude { background: #f3efe6; color: #1f1e1b; }
@@ -345,6 +345,23 @@
   .mark.is-claude { color: #d97757; }
   .fine { font-size: 14px; line-height: 1.5; color: var(--quiet); }
   .fine a, .foot a, .legal a { color: var(--ink); text-decoration: underline; text-underline-offset: .2em; }
+  .fine code { font: 500 13px "JetBrains Mono", monospace; color: var(--ink); }
+
+  /* remote sign-in card (Codex device-code & Claude code paste) */
+  .remote-card { display: grid; gap: 20px; padding: 20px; border: 1px solid var(--rule); border-radius: 14px; background: rgb(13 23 20 / .88); }
+  .remote-step { display: grid; gap: 10px; }
+  .remote-step-label { display: flex; align-items: center; gap: 9px; font-size: 15px; font-weight: 600; color: var(--ink); }
+  .remote-num { width: 22px; height: 22px; border-radius: 999px; background: rgb(198 242 122 / .14); color: var(--lime); font: 600 12px/1 "JetBrains Mono", monospace; display: inline-grid; place-items: center; flex: none; }
+  .device-code-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 14px 14px 18px; border: 1px solid var(--edge); border-radius: 10px; background: var(--ground); }
+  .device-code { font: 600 clamp(18px, 4.6vw, 28px)/1.1 "JetBrains Mono", monospace; letter-spacing: .08em; white-space: nowrap; color: var(--ink); user-select: all; }
+  .solo .remote-copy { width: auto; flex: none; }
+  .remote-wait { display: flex; align-items: center; gap: 10px; font-size: 15px; color: var(--quiet); }
+  .remote-dot { width: 9px; height: 9px; border-radius: 999px; background: var(--lime); flex: none; animation: remote-pulse 1.6s ease-in-out infinite; }
+  @keyframes remote-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.82); } }
+  .solo .remote-form { margin-top: 0; gap: 12px; }
+  .solo .remote-form .field > span { display: flex; margin-bottom: 10px; }
+  .solo .remote-form input { font: 400 15px "JetBrains Mono", monospace; }
+  .remote-foot { display: flex; flex-wrap: wrap; gap: 10px 24px; align-items: center; }
 
   .foot { position: relative; z-index: 1; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px 48px; padding: 28px var(--gut); border-top: 1px solid var(--rule); background: var(--ground); font-size: 14px; color: var(--quiet); }
   .foot p { flex: 1 1 420px; max-width: 78ch; }

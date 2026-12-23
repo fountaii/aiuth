@@ -109,6 +109,14 @@ const connectStartBody = z.object({
   provider: z.enum(["claude", "codex"]),
   returnTo: z.string().min(1).max(4000),
 });
+const connectCodeBody = z.object({
+  code: z.string().min(1).max(4000),
+});
+
+const checkWebOrigin = (request: Request) => {
+  if (request.headers.get("origin") !== new URL(kit.config.webUrl).origin)
+    throw new GatewayError(403, "invalid_origin", "Origin not allowed.");
+};
 
 const FLOW_COOKIE = "aiuth_flow";
 const readFlowCookie = (request: Request) =>
@@ -209,10 +217,9 @@ export const kitRoutes = new Elysia()
   .post(
     "/connect/start",
     handle(async (request) => {
-      if (request.headers.get("origin") !== new URL(kit.config.webUrl).origin)
-        throw new GatewayError(403, "invalid_origin", "Origin not allowed.");
+      checkWebOrigin(request);
       const body = parse(connectStartBody, await fields(request));
-      const { url, flowToken } = await kit.startConnect(
+      const { flowToken, ...step } = await kit.startConnect(
         {
           clientId: body.clientId,
           redirectUri: body.redirectUri,
@@ -224,17 +231,49 @@ export const kitRoutes = new Elysia()
         body.provider,
         body.returnTo,
       );
+      return Response.json(step, {
+        headers: {
+          "set-cookie": makeFlowCookie(flowToken, 900),
+          "cache-control": "no-store",
+        },
+      });
+    }),
+    raw,
+  )
+  .get(
+    "/connect/status",
+    handle(async (request) =>
+      Response.json(await kit.cliLoginStatus(readFlowCookie(request)), {
+        headers: { "cache-control": "no-store" },
+      }),
+    ),
+  )
+  .post(
+    "/connect/code",
+    handle(async (request) => {
+      checkWebOrigin(request);
+      const body = parse(connectCodeBody, await fields(request));
+      return Response.json(await kit.submitCliLoginCode(readFlowCookie(request), body.code), {
+        headers: { "cache-control": "no-store" },
+      });
+    }),
+    raw,
+  )
+  .post(
+    "/connect/cancel",
+    handle(async (request) => {
+      checkWebOrigin(request);
+      kit.cancelCliLogin(readFlowCookie(request));
       return Response.json(
-        { url },
+        { ok: true },
         {
           headers: {
-            "set-cookie": makeFlowCookie(flowToken, 900),
+            "set-cookie": makeFlowCookie("", 0),
             "cache-control": "no-store",
           },
         },
       );
     }),
-    raw,
   )
   .get("/cli/callback", async ({ request }) =>
     redirect(

@@ -6,6 +6,7 @@ import mongoose from "mongoose";
 
 import { createKit, type KitConfig } from "../src/index";
 import type { Provider, ProviderId } from "../src/providers/types";
+import { isLoopbackUrl, normalizePastedCode } from "../src/sandbox/cli-login";
 import type { SandboxDriver } from "../src/sandbox/types";
 import { createVault, randomToken, sha256 } from "../src/vault";
 
@@ -481,5 +482,21 @@ describe("Sign in with Claude & Codex", () => {
     await kit.revokeToken(app.clientId, app.clientSecret, { connectionId: issued.connection_id });
     expect(containers.size).toBe(0);
     expect(await ProviderAccount.countDocuments()).toBe(0);
+  });
+
+  test("loopback URL detection and pasted code normalization handle remote sign-in inputs", () => {
+    expect(isLoopbackUrl("http://localhost:3000")).toBe(true);
+    expect(isLoopbackUrl("http://127.0.0.1:3000")).toBe(true);
+    expect(isLoopbackUrl("http://[::1]:3000")).toBe(true);
+    expect(isLoopbackUrl("https://api.vaiderush.com.br")).toBe(false);
+    expect(isLoopbackUrl("https://example.com")).toBe(false);
+
+    expect(normalizePastedCode("  abc123#state456  ")).toBe("abc123#state456");
+    expect(
+      normalizePastedCode("https://platform.claude.com/oauth/code/callback?code=abc123&state=state456"),
+    ).toBe("abc123#state456");
+    expect(normalizePastedCode("http://localhost:38497/callback?code=DOA&state=JZr")).toBe("DOA#JZr");
+    expect(normalizePastedCode("  ")).toBeUndefined();
+    expect(normalizePastedCode("line1\nline2")).toBeUndefined();
   });
 });

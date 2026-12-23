@@ -49,8 +49,10 @@ describe.skipIf(!ready)("sandbox", () => {
         `host.docker.internal:${openai.port}`,
         `host.docker.internal:${anthropic.port}`,
         "claude.ai:443",
+        "claude.com:443",
         "api.anthropic.com:443",
         "platform.claude.com:443",
+        "auth.openai.com:443",
       ],
     });
     await driver.ensure(a);
@@ -172,7 +174,9 @@ describe.skipIf(!ready)("sandbox", () => {
     const cli = createCli(driver, 1);
     const login = createCliLogin(driver, cli, "http://localhost:3000");
     try {
-      const url = new URL(await login.start(a, tool, "http://next"));
+      const started = await login.start(a, tool, "http://next");
+      expect(started.kind).toBe("redirect");
+      const url = new URL(started.url);
       expect(["auth.openai.com", "claude.com", "claude.ai"]).toContain(url.hostname);
       const back = new URL(url.searchParams.get("redirect_uri") as string);
       const state = url.searchParams.get("state") as string;
@@ -208,15 +212,152 @@ server.listen(1455, "127.0.0.1", () => require("child_process").execFile(process
     try {
       Bun.spawnSync(["docker", "exec", "-i", "-u", "root", `${prefix}-${key}`, "sh", "-c", "rm -f /usr/local/bin/codex; cat > /usr/local/bin/codex; chmod 755 /usr/local/bin/codex"], { stdin: Buffer.from(fake) });
       const login = createCliLogin(driver, cli, "http://localhost:3000");
-      expect(await login.start(a, "codex", "http://next")).toStartWith("https://auth.openai.com/x");
+      const started = await login.start(a, "codex", "http://next");
+      expect(started.kind).toBe("redirect");
+      expect(started.url).toStartWith("https://auth.openai.com/x");
       const began = Date.now();
       expect(await login.finish(a, new URLSearchParams({ state: "s1", code: "c 1&x" }))).toBe("http://next");
       expect(Date.now() - began).toBeLessThan(8000);
       expect((await sh(key, "cat /tmp/in")).out).toBe("/auth/callback?state=s1&code=c+1%26x");
-      expect(await login.start(a, "codex", "http://next")).toBe("http://next"); // signed in already
+      expect(await login.start(a, "codex", "http://next")).toEqual({ kind: "redirect", url: "http://next" }); // signed in already
     } finally {
       release();
       await cli.remove(a, "codex");
+    }
+  }, 60_000);
+
+  test("remote host uses Claude manual code paste and never emits a localhost redirect", async () => {
+    const cli = createCli(driver, 1);
+    const login = createCliLogin(driver, cli, "https://api.vaiderush.com.br");
+    expect(login.mode).toBe("remote");
+    try {
+      const started = await login.start(a, "claude", "https://api.vaiderush.com.br/next", {
+        callerKey: "flow-claude-1",
+        ephemeralOnCancel: true,
+      });
+      expect(started.kind).toBe("code");
+      expect(started.url).toMatch(/^https:\/\/claude\.(ai|com)\/oauth\/authorize\?/);
+      expect(started.url).not.toContain("localhost");
+
+      // Missing `#` keeps the session alive so the user can paste the full code without restarting.
+      await expect(login.submitCode("flow-claude-1", "incompletecode")).rejects.toMatchObject({
+        status: 400,
+        code: "invalid_code_format",
+      });
+      expect(await login.status("flow-claude-1")).toEqual({ status: "pending" });
+
+      // Submitting a made-up full code fails cleanly and removes the staging container.
+      await expect(login.submitCode("flow-claude-1", "madeup#state")).rejects.toMatchObject({
+        status: 400,
+        code: "invalid_code",
+      });
+      expect(await cli.signedIn(a, "claude")).toBe(false);
+    } finally {
+      login.cancel("flow-claude-1");
+      await cli.remove(a, "claude");
+    }
+  }, 60_000);
+
+  test("remote host approves Claude manual code (including callback URL paste) and keeps the sandbox", async () => {
+    const fake = `#!/usr/bin/env node
+const { existsSync, writeFileSync } = require("fs");
+if (process.argv[3] === "status") process.exit(existsSync("/tmp/claude-in") ? 0 : 1);
+process.stdout.write("Opening browser to sign in...\\nIf the browser didn't open, visit:\\nhttps://claude.ai/oauth/authorize?z-testchallenge\\nPaste code here if prompted > ");
+let buf = "";
+process.stdin.on("data", (c) => {
+  buf += c.toString();
+  const nl = buf.indexOf("\\n");
+  if (nl < 0) return;
+  const line = buf.slice(0, nl).trim();
+  if (line === "goodcode#goodstate") {
+    writeFileSync("/tmp/claude-in", line);
+    process.exit(0);
+  }
+  process.stderr.write("Couldn't log in: bad code\\n");
+  process.exit(1);
+});`;
+    const cli = createCli(driver, 1);
+    const key = cli.keyOf(a, "claude");
+    const release = await cli.hold(key);
+    try {
+      Bun.spawnSync(
+        ["docker", "exec", "-i", "-u", "root", `${prefix}-${key}`, "sh", "-c", "rm -f /usr/local/bin/claude; cat > /usr/local/bin/claude; chmod 755 /usr/local/bin/claude"],
+        { stdin: Buffer.from(fake) },
+      );
+      const login = createCliLogin(driver, cli, "https://api.vaiderush.com.br");
+      const started = await login.start(a, "claude", "https://api.vaiderush.com.br/next", {
+        callerKey: "flow-claude-ok",
+      });
+      expect(started).toEqual({
+        kind: "code",
+        url: "https://claude.ai/oauth/authorize?z-testchallenge",
+      });
+      // Pasting a full callback URL is normalized into code#state automatically.
+      const done = await login.submitCode(
+        "flow-claude-ok",
+        "https://platform.claude.com/oauth/code/callback?code=goodcode&state=goodstate",
+      );
+      expect(done).toEqual({ url: "https://api.vaiderush.com.br/next" });
+      expect((await sh(key, "cat /tmp/claude-in")).out).toBe("goodcode#goodstate");
+      expect(await cli.signedIn(a, "claude")).toBe(true);
+    } finally {
+      release();
+      await cli.remove(a, "claude");
+    }
+  }, 60_000);
+
+  test("remote host uses Codex device-code flow and completes automatically on approval", async () => {
+    const cli = createCli(driver, 1);
+    const login = createCliLogin(driver, cli, "https://api.vaiderush.com.br");
+    try {
+      const started = await login.start(b, "codex", "https://api.vaiderush.com.br/next", {
+        callerKey: "flow-codex-real",
+        ephemeralOnCancel: true,
+      });
+      expect(started.kind).toBe("device");
+      if (started.kind === "device") {
+        expect(started.url).toMatch(/^https:\/\/auth\.openai\.com\//);
+        expect(started.userCode).toMatch(/^[A-Z0-9]{3,8}-[A-Z0-9]{3,8}$/);
+      }
+      expect(await login.status("flow-codex-real")).toEqual({ status: "pending" });
+      login.cancel("flow-codex-real");
+      expect((await login.status("flow-codex-real")).status).toBe("failed");
+    } finally {
+      login.cancel("flow-codex-real");
+      await cli.remove(b, "codex");
+    }
+
+    // End-to-end approval with a stand-in Codex device-auth CLI.
+    const fake = `#!/usr/bin/env node
+const { existsSync, writeFileSync } = require("fs");
+if (process.argv[3] === "status") process.exit(existsSync("/tmp/codex-in") ? 0 : 1);
+process.stdout.write("Follow these steps:\\n1. Open:\\n   \\x1b[94mhttps://auth.openai.com/codex/device\\x1b[0m\\n2. Enter:\\n   \\x1b[94mABCD-12345\\x1b[0m\\n\\n");
+setTimeout(() => { writeFileSync("/tmp/codex-in", "ok"); process.exit(0); }, 600);`;
+    const key = cli.keyOf(b, "codex");
+    const release = await cli.hold(key);
+    try {
+      Bun.spawnSync(
+        ["docker", "exec", "-i", "-u", "root", `${prefix}-${key}`, "sh", "-c", "rm -f /usr/local/bin/codex; cat > /usr/local/bin/codex; chmod 755 /usr/local/bin/codex"],
+        { stdin: Buffer.from(fake) },
+      );
+      const started = await login.start(b, "codex", "https://api.vaiderush.com.br/next", {
+        callerKey: "flow-codex-ok",
+      });
+      expect(started).toEqual({
+        kind: "device",
+        url: "https://auth.openai.com/codex/device",
+        userCode: "ABCD-12345",
+      });
+      let status = await login.status("flow-codex-ok");
+      for (let i = 0; i < 30 && status.status === "pending"; i++) {
+        await Bun.sleep(150);
+        status = await login.status("flow-codex-ok");
+      }
+      expect(status).toEqual({ status: "ready", url: "https://api.vaiderush.com.br/next" });
+      expect(await cli.signedIn(b, "codex")).toBe(true);
+    } finally {
+      release();
+      await cli.remove(b, "codex");
     }
   }, 60_000);
 
