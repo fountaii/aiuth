@@ -1,0 +1,66 @@
+{
+  "name": "ai-sdk-provider-aiuth",
+  "version": "0.1.0",
+  "description": "AI SDK provider for aiuth: call the AI account that each person connected to your app.",
+  "keywords": [
+    "ai",
+    "ai-sdk",
+    "ai-sdk-provider",
+    "aiuth",
+    "vercel-ai",
+    "llm",
+    "oauth",
+    "claude",
+    "codex",
+    "openai-compatible"
+  ],
+  "homepage": "https://aiuth.dev",
+  "bugs": "https://github.com/fountaii/aiuth/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fountaii/aiuth.git",
+    "directory": "packages/ai-sdk-provider-aiuth"
+  },
+  "license": "MIT",
+  "author": "fountaii",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "check-types": "tsc --noEmit",
+    "test": "bun test",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "@ai-sdk/openai-compatible": "^3.0.111",
+    "@ai-sdk/provider": "^4.0.43",
+    "@ai-sdk/provider-utils": "^5.0.98"
+  },
+  "peerDependencies": {
+    "zod": "^3.25.76 || ^4.1.8"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "ai": "^7.1.18",
+    "typescript": "^6.0.3",
+    "zod": "^4.6.7"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
