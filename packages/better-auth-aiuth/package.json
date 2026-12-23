@@ -1,0 +1,54 @@
+{
+  "name": "better-auth-aiuth",
+  "version": "0.1.0",
+  "description": "Better Auth provider for aiuth: people sign in with the AI account they already have, and your server gets an OpenAI-compatible API that runs on it.",
+  "keywords": [
+    "better-auth",
+    "better-auth-plugin",
+    "aiuth",
+    "oauth",
+    "oauth2",
+    "authentication",
+    "sign-in",
+    "ai",
+    "claude",
+    "codex",
+    "openai-compatible"
+  ],
+  "homepage": "https://github.com/fountaii/aiuth/tree/main/packages/better-auth-aiuth#readme",
+  "bugs": "https://github.com/fountaii/aiuth/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fountaii/aiuth.git",
+    "directory": "packages/better-auth-aiuth"
+  },
+  "license": "MIT",
+  "author": "fountaii",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "check-types": "tsc --noEmit",
+    "test": "bun test",
+    "prepack": "npm run build"
+  },
+  "peerDependencies": {
+    "better-auth": "^1.7.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "better-auth": "1.7.30",
+    "typescript": "^6.0.3"
+  }
+}
