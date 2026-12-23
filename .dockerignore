@@ -19,6 +19,8 @@
 
 Dockerfile
 **/Dockerfile
+# The deployed app builds this image on its first start
+!packages/gateway/sandbox-image/Dockerfile
 docker-compose.yml
 
 # Env value files stay out of COPY layers; runtime env comes from compose env_file,
